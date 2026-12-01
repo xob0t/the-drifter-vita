@@ -13,37 +13,21 @@ The Drifter on PS Vita ships a local PS Vita trophy set (`DRFT00001_00`, `large`
 
 ## What is mapped
 
-All 18 achievements from the game's `Assets/GameObject/SystemAchievements.prefab` (with the `&NNNN ` localization ID prefix stripped) are mapped in `port.toml` under `[trophies]`, plus a Platinum trophy (`id = 0`, unlocked automatically by the PS Vita firmware when trophies `1..18` are unlocked):
+All 18 Steam achievements for app `1170570` (whose Steam API names `Ch1`..`Breath` match the keys passed to `SystemAchievements::Unlock`) are fetched at build time into `work/trophies/cache/` and paired with the Platinum trophy (`id = 0`, *Master Drifter*, unlocked automatically by the PS Vita firmware when trophies `1..18` are unlocked).
 
-| ID | Key | Grade | Pts | Name | Detail |
-|---:|---|:---:|---:|---|---|
-| 0 | *(auto)* | P | 0 | Master Drifter | Unlock every trophy in The Drifter. |
-| 1 | `Ch1` | B | 15 | Welcoming Party | Complete chapter 1 |
-| 2 | `Ch2` | B | 15 | Deceased Estate | Complete chapter 2 |
-| 3 | `Ch3` | B | 15 | From Out The Grave | Complete chapter 3 |
-| 4 | `Ch4` | B | 15 | The Hunter Hunted | Complete chapter 4 |
-| 5 | `Ch5` | S | 30 | Chains That Bind | Complete chapter 5 |
-| 6 | `Ch6` | S | 30 | Best Laid Plans | Complete chapter 6 |
-| 7 | `Ch7` | S | 30 | Rogue Hypothesis | Complete chapter 7 |
-| 8 | `Ch8` | S | 30 | A Lesson In History | Complete chapter 8 |
-| 9 | `End` | G | 90 | The Drifter | Complete the final chapter |
-| 10 | `ButcherHat` | G | 90 | Noggin' | See what's under the Bucket Butcher's hat |
-| 11 | `Eat` | G | 90 | Stuff Your Gob | Eat all the food at Annie's house |
-| 12 | `Tea` | G | 90 | Fancy A Cuppa? | Offer tea to everyone |
-| 13 | `Petrol` | G | 90 | Misspent Youth | Reminisce with Bill over a can of petrol |
-| 14 | `Crypt` | G | 90 | Crypt Keeper | Escape the crypt without dying |
-| 15 | `Deaths` | G | 90 | Cat Like Reflexes | Beat the game in 9 lives |
-| 16 | `Brick` | S | 30 | Violent Mind | Consider braining the caretaker |
-| 17 | `Squeeze` | G | 90 | A Bit Moreish | Go back for more squeeze 3 times |
-| 18 | `Breath` | G | 90 | Gratuitous Reference | I can hold my breath for ten minutes! |
-
-**Total:** 9 Gold (810) + 5 Silver (150) + 4 Bronze (60) = **1,020 points** (Sony's `large` target range is 950–1,050).
+- **`port.toml [trophies]`** keeps only the structure (`policy = "large"`, `[trophies.platinum]`) and explicit grade overrides (`[trophies.overrides]`) preserving the shipped 1,020-point set: **9 Gold (810) + 5 Silver (150) + 4 Bronze (60) = 1,020 points** (Sony's `large` target range is 950–1,050).
+- **`trophies.lock`** locks the shipped key→ID order (`Ch1..Ch8` = `1..8`, `End` = `9`, `ButcherHat` = `10`, `Eat` = `11`, `Tea` = `12`, `Petrol` = `13`, `Crypt` = `14`, `Deaths` = `15`, `Brick` = `16`, `Squeeze` = `17`, `Breath` = `18`).
+- Achievement names, descriptions, hidden flags (including `Breath`, marked hidden on Steam), and icons are fetched from Steam on the user's machine at build time and are not committed or redistributed by this repository.
 
 **Keep IDs stable once shipped:** the PS Vita trophy database indexes unlocks by integer `id` (`0..127`), not by key.
 
 ### Icons
 
-The PC game does not ship per-achievement icon art in its exported Unity assets (`GuiAchievement.prefab` displays text only). Placeholder icons committed under `assets/trophies/` (`icon0.png` 320×176, `platinum.png` and `01-ch1.png`..`18-breath.png` 240×240) are procedurally generated with Pillow using the port's noir twilight/crimson/amber palette; no copyrighted Steam CDN icons or store images are included.
+No trophy PNGs are committed in this repository; resolved icons are written into `work/trophies/resolved/` at build time:
+
+- **Trophies `1..18` (`TROP001.PNG`..`TROP018.PNG`, 240×240 RGBA)**: fetched from Steam's public achievement icon CDN and resized with Lanczos resampling.
+- **Set banner (`ICON0.PNG`, 320×176 RGBA)**: composed from the game's LiveArea/store art (`work/livearea/store/capsule.jpg`) fetched at build time.
+- **Platinum (`TROP000.PNG`, 240×240 RGBA) and offline fallbacks**: drawn deterministically at build time by `vitakit.trophy_icons`. Offline builds with no cache fall back to generated placeholders and `port.toml`/`trophies.lock` text with a clear log line instead of failing.
 
 ## How it is wired
 
@@ -67,11 +51,12 @@ The PC game does not ship per-achievement icon art in its exported Unity assets 
 ### Local checks (no console)
 
 ```powershell
-# Validate port.toml [trophies], build TROPHY.TRP + trophies.tsv, and verify (including psp2pubcmd if installed)
+# Populate Steam cache (work/trophies/cache/), build TROPHY.TRP + trophies.tsv, and verify (including psp2pubcmd)
+uv run python -m vitakit.trophies fetch
 uv run python -m vitakit.trophies build
 uv run python -m vitakit.trophies verify work/trophies/TROPHY.TRP
 
-# Full PS Vita build (includes TROPHY.TRP, trophies.tsv, and DrifterTrophy.suprx)
+# Full PS Vita build (runs fetch+build automatically, plus DrifterTrophy.suprx)
 uv run tools/downgrade/pipeline.py all --platform vita
 ```
 

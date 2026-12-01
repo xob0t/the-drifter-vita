@@ -824,15 +824,38 @@ class Trophies(unittest.TestCase):
 
         p = port.current()
         self.assertTrue(trophies.configured(p))
+        self.assertFalse((p.root / 'assets' / 'trophies').exists())
         trophy_set = trophies.load(p)
         self.assertEqual(trophy_set.np_comm_id, 'DRFT00001_00')
         self.assertEqual(trophy_set.policy, 'large')
         self.assertIsNotNone(trophy_set.platinum)
+        self.assertEqual(trophy_set.platinum.name, 'Master Drifter')
         self.assertEqual(len(trophy_set.items), 18)
+        self.assertEqual(
+            [(t.id, t.key, t.grade) for t in trophy_set.items],
+            [
+                (1, 'Ch1', 'B'),
+                (2, 'Ch2', 'B'),
+                (3, 'Ch3', 'B'),
+                (4, 'Ch4', 'B'),
+                (5, 'Ch5', 'S'),
+                (6, 'Ch6', 'S'),
+                (7, 'Ch7', 'S'),
+                (8, 'Ch8', 'S'),
+                (9, 'End', 'G'),
+                (10, 'ButcherHat', 'G'),
+                (11, 'Eat', 'G'),
+                (12, 'Tea', 'G'),
+                (13, 'Petrol', 'G'),
+                (14, 'Crypt', 'G'),
+                (15, 'Deaths', 'G'),
+                (16, 'Brick', 'S'),
+                (17, 'Squeeze', 'G'),
+                (18, 'Breath', 'G'),
+            ],
+        )
         self.assertEqual(trophy_set.points, 1020)
         self.assertEqual(trophy_set.warnings, [])
-        for path in (trophy_set.icon, *(t.icon for t in trophy_set.all_trophies)):
-            self.assertTrue(path.is_file(), f'missing trophy icon {path}')
         settings = editor_settings.build_script()
         self.assertEqual(settings['psp2NPCommsID'], 'DRFT00001_00')
         self.assertEqual(settings['psp2NPTrophyPackPath'], 'sce_sys/trophy/DRFT00001_00/TROPHY.TRP')
