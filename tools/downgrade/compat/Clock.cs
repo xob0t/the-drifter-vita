@@ -18,7 +18,8 @@ namespace DrifterCompat
     //   -compat-cpu-mhz <n>       the ARM clock to keep (default 444, the most an application may set;
     //                             0 leaves the power mode's 333)
     //   -compat-gpu-mhz <n>       the GPU core clock to keep, 111, 166 or 222 (default 222; 0 leaves it)
-    //   -compat-clock-settle <s>  the wait after a wake before the clocks are set again (default 5)
+    //   -compat-clock-settle <s>  the wait after a wake before the clocks are set again (default 5,
+    //                             at most 600)
     // Sleep and resume (docs/vita.md): the system restores its own clocks as it wakes, and in Mother
     // Russia Bleeds' port a clock set in the middle of that was the suspect of a hang of the whole
     // console (game, Settings and Wi-Fi). Unity's PS Vita player sends nothing before a sleep and only
@@ -26,16 +27,17 @@ namespace DrifterCompat
     // after the one before by the wall clock or realtimeSinceStartup (GapSeconds). Either starts a
     // hold: no scePower call for Settle seconds by realtimeSinceStartup, which runs on after a wake and
     // never steps (the wall clock can step, a time sync once Wi-Fi is back, and stood still in Vita3K).
-    // A hold whose end is more than Settle ahead (-compat-clock-settle lowered since) starts again from
-    // then. The app can also be suspended part way through a pass, so each pass notes both clocks at its
-    // start and makes no set once either is over a second on (Stale); it starts a hold instead. Lines:
+    // A new wake extends a hold but never shortens it. The app can also be suspended part way through a
+    // pass, so each pass notes both clocks at its start and makes no set once either is over a second on
+    // (Stale); it starts a hold instead. A suspend between that test and the native call can't be ruled
+    // out from C#. Lines:
     // COMPAT_POWER at each wake, focus or pause event and cut pass, and at the first pass after a hold.
     // Main thread only.
     public static class Clock
     {
         const float Interval = 2f;
         const int CpuMhz = 444, GpuMhz = 222;
-        const double DefaultSettle = 5.0;
+        const double DefaultSettle = 5.0, MaxSettle = 600.0;
         // A frame this many seconds after the one before (by either clock) counts as a wake.
         const double GapSeconds = 4.0;
         static int cpuTarget, gpuTarget;
@@ -87,42 +89,39 @@ namespace DrifterCompat
             return value.ToString("0.0", CultureInfo.InvariantCulture);
         }
 
-        // Starts (or restarts) the hold: no scePower call for Settle seconds from now.
+        // Starts the hold, or extends it: no scePower call for Settle seconds from now. A hold already
+        // running is never cut short, also when -compat-clock-settle was lowered since it started.
         static void Hold()
         {
+            float until = Time.realtimeSinceStartup + (float)settle;
+            if (!holding || until > holdUntil) holdUntil = until;
             holding = true;
-            holdUntil = Time.realtimeSinceStartup + (float)settle;
         }
 
-        // Whether the hold is on at `now` (realtimeSinceStartup). An end more than Settle ahead starts
-        // again from now, so the hold is never ended early nor stretched past Settle.
+        // Whether the hold is on at `now` (realtimeSinceStartup, which never steps back).
         static bool Holding(float now)
         {
             if (!holding) return false;
-            if (holdUntil - now > settle)
-            {
-                holdUntil = now + (float)settle;
-                return true;
-            }
             if (now < holdUntil) return true;
             holding = false;
             return false;
         }
 
-        // The current pass started over a second ago by either clock: the app was suspended in it.
+        // The current pass started over a second ago by either clock: the app was suspended in it. A
+        // suspend between this test and the native call itself can't be ruled out from C#.
         static bool Stale()
         {
             return (DateTime.UtcNow - passWall).TotalSeconds > 1 || Time.realtimeSinceStartup - passRealtime > 1f;
         }
 
         // ClockHost's OnApplicationFocus and OnApplicationPause: the PS Vita player's only word of a
-        // wake is focus on. Unity's own focus event at the start, before the first frame, starts no hold.
+        // wake is focus on. Every focus on and unpause holds, one at the start included: a wake before
+        // the first frame can't be told from the start, and a hold then only delays the first raise.
         internal static void Event(string what, bool resumed)
         {
-            bool hold = resumed && watching;
-            if (hold) Hold();
+            if (resumed) Hold();
             Debug.Log("COMPAT_POWER " + what + " at " + Now() + " (t=" + Seconds(Time.realtimeSinceStartup) + ")" +
-                      (hold ? ": no clock set for " + Seconds(settle) + " s" : ""));
+                      (resumed ? ": no clock set for " + Seconds(settle) + " s" : ""));
         }
 
         // Every frame: a frame GapSeconds or more after the one before, by the wall clock or by
@@ -162,8 +161,9 @@ namespace DrifterCompat
                 cpuTarget = Mhz("-compat-cpu-mhz", CpuMhz);
                 gpuTarget = Mhz("-compat-gpu-mhz", GpuMhz);
                 double value;
+                // 0 to MaxSettle; anything else (Infinity, NaN, 1e100) is the default.
                 settle = double.TryParse(Platform.ArgValue("-compat-clock-settle"), NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
-                         value >= 0 ? value : DefaultSettle;
+                         value >= 0 && value <= MaxSettle ? value : DefaultSettle;
             }
             if (Holding(now))
             {
