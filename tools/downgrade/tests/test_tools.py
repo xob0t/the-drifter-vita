@@ -709,6 +709,114 @@ class Tools(unittest.TestCase):
                 common.apply_patch(folder / 'p.patch', folder)
 
 
+class VitaShim(unittest.TestCase):
+    def test_diag_default(self):
+        import vita
+
+        with tempfile.TemporaryDirectory() as temp:
+            diag = Path(temp) / 'drifter-2018.2.19f1-vita-diag'
+            with mock.patch.object(vita, 'diag_build', return_value=diag):
+                # Absent diag build: never injects --build.
+                self.assertEqual(vita.with_diag_default(['run']), ['run'])
+                diag.mkdir()
+                # Present diag build: injects --build for subcommands that use it.
+                for cmd in ('sync', 'seed', 'install', 'run', 'crashes'):
+                    self.assertEqual(vita.with_diag_default([cmd]), ['--build', str(diag), cmd])
+                self.assertEqual(
+                    vita.with_diag_default(['--build-wait', '30', 'run']),
+                    ['--build', str(diag), '--build-wait', '30', 'run'],
+                )
+                self.assertEqual(
+                    vita.with_diag_default(['--dump', 'x.psp2dmp', 'crashes']),
+                    ['--build', str(diag), '--dump', 'x.psp2dmp', 'crashes'],
+                )
+                # Explicit --build is respected.
+                self.assertEqual(vita.with_diag_default(['run', '--build', 'custom']), ['run', '--build', 'custom'])
+                self.assertEqual(vita.with_diag_default(['--build=custom', 'sync']), ['--build=custom', 'sync'])
+                # Non-build commands and --help are untouched (even when a word matches a build command).
+                for argv in (
+                    ['log', '--tail', '40'],
+                    ['--prev', '1', 'log'],
+                    ['args', '-diag-foo', 'sync'],
+                    ['do', 'quit all'],
+                    ['--help'],
+                    ['run', '--help'],
+                ):
+                    self.assertEqual(vita.with_diag_default(argv), argv)
+                # main() passes the injected --build through to vitakit's parser.
+                seen = []
+                with mock.patch.object(vita._kit, 'main', side_effect=lambda: seen.append(list(sys.argv[1:]))):
+                    vita.main(['sync'])
+                self.assertEqual(seen, [['--build', str(diag), 'sync']])
+
+    def test_help_and_screenshot_help(self):
+        import vita
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+            vita.main(['--help'])
+        self.assertEqual(stop.exception.code, 0)
+        self.assertIn('screenshot', out.getvalue())
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+            vita.main(['screenshot', '--help'])
+        self.assertEqual(stop.exception.code, 0)
+        self.assertIn('screenshot', out.getvalue())
+
+    def test_saves_folder(self):
+        import vita
+
+        self.assertEqual(vita.SAVES, 'ux0:/data/TheDrifter')
+
+
+class LiveArea(unittest.TestCase):
+    def test_files_regenerates_missing_splash(self):
+        import livearea
+        from PIL import Image
+        from vitakit.downgrade import livearea as kit_livearea
+
+        self.assertEqual(livearea.FILES, ['icon0.png', 'bg0.png', 'gate.png', 'pic0.png', 'splash.png'])
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / 'livearea'
+            out.mkdir()
+            fake_sources = {'src.png': Path(temp) / 'src.png'}
+            fake_sources['src.png'].write_bytes(b'src')
+            composed = {name: Image.new('RGB', (4, 4)) for name in livearea.FILES}
+            with (
+                mock.patch.object(kit_livearea, 'out_folder', return_value=out),
+                mock.patch.object(kit_livearea, 'fetch', return_value=fake_sources),
+                mock.patch.object(kit_livearea, 'compose', return_value=composed) as compose,
+            ):
+                kit_livearea.generate()
+                self.assertEqual(compose.call_count, 1)
+                self.assertTrue((out / 'splash.png').exists())
+                # Up to date: does not recompose.
+                kit_livearea.generate()
+                self.assertEqual(compose.call_count, 1)
+                # Missing splash.png: kit's generate() sees livearea.FILES and regenerates.
+                (out / 'splash.png').unlink()
+                kit_livearea.generate()
+                self.assertEqual(compose.call_count, 2)
+                self.assertTrue((out / 'splash.png').exists())
+
+
+class BuilderHooks(unittest.TestCase):
+    def test_finish_and_package_hooks(self):
+        from vitakit.builder import hooks
+
+        hooks.reset()
+        self.addCleanup(hooks.reset)
+        finish = hooks.get('finish')
+        package = hooks.get('package')
+        self.assertIsNotNone(finish)
+        self.assertIsNotNone(package)
+        with mock.patch.object(pipeline.PIPELINE, 'native_plugins') as native:
+            out = Path('builds/fake')
+            finish(out)
+            native.assert_called_once_with(out)
+
+
 if __name__ == '__main__':
     os.chdir(HERE)
     unittest.main()
