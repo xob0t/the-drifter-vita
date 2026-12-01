@@ -72,15 +72,9 @@ It sets `SCE_PSP2_SDK_DIR` to the SDK folder (and with `--unity`, `SCE_ROOT_DIR`
 
 ### The Unity license
 
-Windows players, and the PS Vita app built with `--unity`, are built by the editor. It has to start in batch mode with the build targets you need, and the script can't activate a license for you. Either activate one in the editor, or remove the license checks of 2017.x to 2018.2.x editors with [unigate](https://github.com/xob0t/unigate), with Unity closed (`--restore` undoes it):
+Windows players, and the PS Vita app built with `--unity`, are built by the editor. It has to start in batch mode with the build targets you need, and Unity hides the PS Vita target unless the license includes console access. Setup automatically removes the editor's license checks with [unigate](https://github.com/xob0t/unigate) (downloaded at a pinned commit into `%LOCALAPPDATA%\vita-port-kit`, keeping the original beside `Unity.exe`; close Unity before running setup so Windows can write `Unity.exe`). If your editor already has a license of its own, pass `--no-unigate` to keep its license checks untouched.
 
-```powershell
-git clone https://github.com/xob0t/unigate
-cd unigate
-uv run unigate.py --editor "$env:LOCALAPPDATA\Unity\Editors\2018.2.19f1\Editor"
-```
-
-The script starts the editor once with an empty project and reads its log, and it remembers a pass until the editor changes. After unigate, run `uv run tools/setup.py doctor --target vita --license` (or `windows`) in the repository to check the editor again.
+Setup then starts the editor once with an empty project and reads its log, and remembers a pass until the editor changes. Run `uv run tools/setup.py doctor --target vita --unity --license` (or `--target windows --license`) to check the editor again.
 
 ### Checking the setup
 
@@ -105,13 +99,14 @@ These are the steps the script takes, if you prefer to do them yourself:
 - `uv sync` in the repository installs the Python packages from `uv.lock`.
 - The game: the pipeline looks in `C:\Program Files (x86)\Steam\steamapps\common\The Drifter`. Set `DRIFTER_GAME` or pass `--game <path>` if yours is elsewhere, such as a GOG install.
 - [AssetRipper](https://github.com/AssetRipper/AssetRipper) 2.0.0: extract the release's `AssetRipper_win_x64.zip` to `%LOCALAPPDATA%\vita-port-kit\assetripper-2.0.0`.
+- .NET 8 SDK **8.0.425**: extract Microsoft's x64 SDK zip to `%LOCALAPPDATA%\vita-port-kit\dotnet-8.0.425` (needed for USCSandbox and the builder's type model generator; `tools/setup.py` installs it automatically).
 - Unity **2018.2.19f1**: `UnitySetup64-2018.2.19f1.exe /S /D=%LOCALAPPDATA%\Unity\Editors\2018.2.19f1` ([installer](https://download.unity3d.com/download_unity/06990f28ba00/Windows64EditorInstaller/UnitySetup64-2018.2.19f1.exe)).
 - For IL2CPP: the Windows IL2CPP module ([installer](https://download.unity3d.com/download_unity/06990f28ba00/TargetSupportInstaller/UnitySetup-Windows-IL2CPP-Support-for-Editor-2018.2.19f1.exe)) with `/S /D=%LOCALAPPDATA%\Unity\Editors\2018.2.19f1`, and Visual Studio 2022 Build Tools with "Desktop development with C++".
 - For the Vita: the PS Vita module, `UnitySetup-Playstation-Vita-Support-for-Editor-2018.2.19f1.exe`, with the same `/S /D=...`. Unity no longer serves it; a copy is at [archive.org/details/unitypsvitasupport](https://archive.org/details/unitypsvitasupport). Check that the installer's Authenticode signature is Unity Technologies' before you run it.
 - For the Vita: Sony's PS Vita SDK 3.570 or later, with `SCE_PSP2_SDK_DIR` set to its folder (for example `%LOCALAPPDATA%\vita-port-kit\psp2-sdk\sdk`). For builds with `--unity`, also Target Manager Server and Publishing Tools, with `SCE_ROOT_DIR` set to their folder (for example `C:\Program Files (x86)\SCE`). The Publishing Tools installer needs .NET Framework 3.5: turn it on in "Turn Windows features on or off", or with `DISM /Online /Enable-Feature /FeatureName:NetFx3 /All` as administrator.
 - For the Vita: a console on HENkaku/Ensō with [VitaShell](https://github.com/TheOfficialFloW/VitaShell). To push updates from the PC, set `DRIFTER_VITA_HOST` to the console's address on your network. [vitacompanion](https://github.com/devnoname120/vitacompanion) is optional (see below).
 
-The pipeline fetches the rest itself on its first run: Mono.Cecil 0.10.0-beta6 from NuGet (it builds the assembly rewriter with it), a .NET 8 SDK, the upstream PostProcessing package, and USCSandbox at a pinned commit. It compiles its C# helpers with the .NET Framework 4 compiler that ships with Windows.
+The pipeline fetches the rest itself on its first run: Mono.Cecil 0.10.0-beta6 from NuGet (it builds the assembly rewriter with it), the upstream PostProcessing package, and USCSandbox at a pinned commit. It compiles its C# helpers with the .NET Framework 4 compiler that ships with Windows.
 
 ## 2. Build a Windows player
 
