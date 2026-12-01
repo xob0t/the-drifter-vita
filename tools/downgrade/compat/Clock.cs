@@ -23,19 +23,20 @@ namespace DrifterCompat
     // Russia Bleeds' port a clock set in the middle of that was the suspect of a hang of the whole
     // console (game, Settings and Wi-Fi). Unity's PS Vita player sends nothing before a sleep and only
     // OnApplicationFocus(true) after it, so a wake is that event, or a frame that came 4 s or more
-    // after the one before by the wall clock (GapSeconds). Either starts a hold: no scePower call for
-    // Settle seconds. A hold whose end is more than Settle ahead (the wall clock stepped back, a time
-    // sync once Wi-Fi is back) starts again from then. The app can also be suspended part way through
-    // a pass, so each pass notes the wall clock at its start and makes no set once that is over a
-    // second old (Stale); it starts a hold instead. Lines: COMPAT_POWER at each wake, focus or pause event
-    // and cut pass, and at the first pass after a hold.
+    // after the one before by the wall clock or realtimeSinceStartup (GapSeconds). Either starts a
+    // hold: no scePower call for Settle seconds by realtimeSinceStartup, which runs on after a wake and
+    // never steps (the wall clock can step, a time sync once Wi-Fi is back, and stood still in Vita3K).
+    // A hold whose end is more than Settle ahead (-compat-clock-settle lowered since) starts again from
+    // then. The app can also be suspended part way through a pass, so each pass notes both clocks at its
+    // start and makes no set once either is over a second on (Stale); it starts a hold instead. Lines:
+    // COMPAT_POWER at each wake, focus or pause event and cut pass, and at the first pass after a hold.
     // Main thread only.
     public static class Clock
     {
         const float Interval = 2f;
         const int CpuMhz = 444, GpuMhz = 222;
         const double DefaultSettle = 5.0;
-        // A frame this many seconds after the one before (by the wall clock) counts as a wake.
+        // A frame this many seconds after the one before (by either clock) counts as a wake.
         const double GapSeconds = 4.0;
         static int cpuTarget, gpuTarget;
         static double settle = DefaultSettle;
@@ -47,11 +48,11 @@ namespace DrifterCompat
         static DateTime lastFrame;
         static float lastRealtime;
         static bool watching;
-        // The hold's end (DateTime.UtcNow ticks; 0: no hold), whether a pass was held since the last
-        // set, and the wall clock at the start of the current pass (ticks).
-        static long holdUntil;
-        static bool held;
-        static long passStarted;
+        // Whether a hold is on and its end (realtimeSinceStartup), whether a pass was held since the
+        // last set, and both clocks at the start of the current pass.
+        static bool holding, held;
+        static float holdUntil, passRealtime;
+        static DateTime passWall;
 
         [DllImport("DrifterClock")] static extern int DrifterClockSetArm(int mhz);
         [DllImport("DrifterClock")] static extern int DrifterClockGetArm();
@@ -89,29 +90,29 @@ namespace DrifterCompat
         // Starts (or restarts) the hold: no scePower call for Settle seconds from now.
         static void Hold()
         {
-            holdUntil = DateTime.UtcNow.AddSeconds(settle).Ticks;
+            holding = true;
+            holdUntil = Time.realtimeSinceStartup + (float)settle;
         }
 
-        // Whether the hold is on at `now` (UtcNow ticks). An end more than Settle ahead means the wall
-        // clock stepped back since: the hold starts again from now, neither ended early nor stretched.
-        static bool Holding(long now)
+        // Whether the hold is on at `now` (realtimeSinceStartup). An end more than Settle ahead starts
+        // again from now, so the hold is never ended early nor stretched past Settle.
+        static bool Holding(float now)
         {
-            if (holdUntil == 0) return false;
-            long span = (long)(settle * TimeSpan.TicksPerSecond);
-            if (holdUntil - now > span)
+            if (!holding) return false;
+            if (holdUntil - now > settle)
             {
-                holdUntil = now + span;
+                holdUntil = now + (float)settle;
                 return true;
             }
             if (now < holdUntil) return true;
-            holdUntil = 0;
+            holding = false;
             return false;
         }
 
-        // The current pass started over a second ago by the wall clock: the app was suspended in it.
+        // The current pass started over a second ago by either clock: the app was suspended in it.
         static bool Stale()
         {
-            return DateTime.UtcNow.Ticks - passStarted > TimeSpan.TicksPerSecond;
+            return (DateTime.UtcNow - passWall).TotalSeconds > 1 || Time.realtimeSinceStartup - passRealtime > 1f;
         }
 
         // ClockHost's OnApplicationFocus and OnApplicationPause: the PS Vita player's only word of a
@@ -124,21 +125,21 @@ namespace DrifterCompat
                       (hold ? ": no clock set for " + Seconds(settle) + " s" : ""));
         }
 
-        // Every frame: a frame GapSeconds or more after the one before by the wall clock starts a hold.
-        // The line gives realtimeSinceStartup's step too: as long as the wall clock's when it ran on
-        // through the gap (a long loading frame, or a suspend it doesn't pause for), shorter when it
-        // stopped (a suspend it pauses for). Both hold, since the two can't be told apart from here.
+        // Every frame: a frame GapSeconds or more after the one before, by the wall clock or by
+        // realtimeSinceStartup, starts a hold. Which of the two runs on through a suspend isn't known
+        // for the console; in Vita3K realtimeSinceStartup did (a 15 s docker pause: a 15 s step) and
+        // DateTime didn't move. A long loading frame holds too, which costs nothing. The line gives both.
         static void Watch(DateTime wall, float realtime)
         {
             if (watching)
             {
                 double gap = (wall - lastFrame).TotalSeconds;
                 double step = realtime - lastRealtime;
-                if (gap >= GapSeconds)
+                if (gap >= GapSeconds || step >= GapSeconds)
                 {
                     Hold();
-                    Debug.Log("COMPAT_POWER main thread back after " + Seconds(gap) + " s at " + Now() + " (frame " + Time.frameCount +
-                              ", realtimeSinceStartup +" + Seconds(step) + " s): no clock set for " + Seconds(settle) + " s");
+                    Debug.Log("COMPAT_POWER main thread back after " + Seconds(gap) + " s by the wall clock, " + Seconds(step) +
+                              " s by realtimeSinceStartup, at " + Now() + " (frame " + Time.frameCount + "): no clock set for " + Seconds(settle) + " s");
                 }
             }
             watching = true;
@@ -153,7 +154,8 @@ namespace DrifterCompat
             Watch(wall, now);
             if (missing || now < next) return;
             next = now + Interval;
-            passStarted = wall.Ticks;
+            passWall = wall;
+            passRealtime = now;
             // The flags are read again whenever the probe hands over its own (Platform.NewArgs).
             if (Platform.NewArgs(ref configuredFor))
             {
@@ -163,7 +165,7 @@ namespace DrifterCompat
                 settle = double.TryParse(Platform.ArgValue("-compat-clock-settle"), NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
                          value >= 0 ? value : DefaultSettle;
             }
-            if (Holding(wall.Ticks))
+            if (Holding(now))
             {
                 held = true;
                 return;
