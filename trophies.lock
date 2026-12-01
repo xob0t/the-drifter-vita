@@ -1,0 +1,20 @@
+# PS Vita trophy ID lock (do not renumber shipped IDs).
+# Columns: <id>\t<steam_id>
+1	Ch1
+2	Ch2
+3	Ch3
+4	Ch4
+5	Ch5
+6	Ch6
+7	Ch7
+8	Ch8
+9	End
+10	ButcherHat
+11	Eat
+12	Tea
+13	Petrol
+14	Crypt
+15	Deaths
+16	Brick
+17	Squeeze
+18	Breath
