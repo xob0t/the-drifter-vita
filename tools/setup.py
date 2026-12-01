@@ -42,6 +42,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'downgrade'))
 import doctor
 import progress
+import winapi
 from common import (
     ASSETRIPPER,
     CECIL,
@@ -568,19 +569,8 @@ def extract_command(archive: Path, destination: Path, seven, tar):
 
 
 def authenticode(path: Path):
-    """(Status, signer subject) from PowerShell's Get-AuthenticodeSignature."""
-    script = (
-        '$s = Get-AuthenticodeSignature -LiteralPath $env:SETUP_SIGNED_FILE; '
-        '$s.Status.ToString(); if ($s.SignerCertificate) { $s.SignerCertificate.Subject }'
-    )
-    result = subprocess.run(
-        ['powershell', '-NoProfile', '-NonInteractive', '-Command', script],
-        capture_output=True,
-        text=True,
-        env={**os.environ, 'SETUP_SIGNED_FILE': str(path)},
-    )
-    lines = result.stdout.strip().splitlines()
-    return (lines[0].strip() if lines else 'unknown'), (lines[1].strip() if len(lines) > 1 else '')
+    """(Status, signer subject) of an installer's Authenticode signature (WinVerifyTrust)."""
+    return winapi.authenticode(path)
 
 
 def verify_unity_signature(path: Path):
@@ -606,14 +596,12 @@ def run_installer(installer: Path, arguments: str):
 
 def run_elevated(program, arguments: str):
     print('  Windows asks for administrator rights for this installer.', flush=True)
-    script = (
-        '$p = Start-Process -FilePath $env:SETUP_PROGRAM -ArgumentList $env:SETUP_ARGUMENTS -Verb RunAs '
-        '-Wait -PassThru; exit $p.ExitCode'
-    )
-    return subprocess.run(
-        ['powershell', '-NoProfile', '-NonInteractive', '-Command', script],
-        env={**os.environ, 'SETUP_PROGRAM': str(program), 'SETUP_ARGUMENTS': arguments},
-    ).returncode
+    try:
+        return winapi.run_elevated(program, arguments)
+    except OSError as error:
+        if error.errno != winapi.ERROR_CANCELLED:
+            raise
+    sys.exit(f'{Path(program).name}: administrator rights were refused, so it did not run. Run setup again.')
 
 
 def set_user_env(name, value):
