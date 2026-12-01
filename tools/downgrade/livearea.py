@@ -9,8 +9,9 @@ full-colour splash) and k-means palette refinement for the flat-shaded pixel art
 
 import numpy as np
 from PIL import Image
-from vitakit.downgrade import livearea as _kit
-from vitakit.downgrade.livearea import PALETTE_COLORS, cover, fetch, logo_gate, main  # noqa: F401
+from vitakit.downgrade.livearea import PALETTE_COLORS, cover, fetch, generate, logo_gate, main  # noqa: F401
+
+FILES = ['icon0.png', 'bg0.png', 'gate.png', 'pic0.png', 'splash.png']
 
 STEAM_APP_ID = '1170570'
 CDN = f'https://cdn.akamai.steamstatic.com/steam/apps/{STEAM_APP_ID}/'
@@ -74,11 +75,6 @@ def compose(sources):
         'pic0.png': indexed(pic0),
         'splash.png': pic0,
     }
-
-
-def generate(force=False):
-    """Makes the artwork if it is missing or out of date (including splash.png); returns its folder."""
-    return _kit.generate(force=force or not (_kit.out_folder() / 'splash.png').exists())
 
 
 if __name__ == '__main__':
