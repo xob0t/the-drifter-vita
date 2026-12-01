@@ -20,8 +20,8 @@ DEFAULT_SECONDS = 7000
 
 
 def is_person(text):
-    """Whether a lock holder is a person at the console ("user: <purpose>", any case)."""
-    return lock.owner(text).lower() == 'user'
+    """Whether a lock holder is a person at the console (delegates to vitakit.downgrade.lock.user_holder)."""
+    return lock.user_holder(text)
 
 
 def wanted():
