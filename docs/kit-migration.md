@@ -65,7 +65,9 @@ Depends on `vitakit` pinned in `[tool.uv.sources]` to `https://github.com/xob0t/
 
 - Shims: `tools/setup.py`, `build.py`, `tools/downgrade/lock.py`, `tools/downgrade/common.py`, `tools/builder/make.py`; `tools/downgrade/doctor.py`, `tools/downgrade/progress.py`, `tools/downgrade/winapi.py` deleted.
 - `tools/downgrade/livearea.py` stays (`[livearea] module`): its `SOURCES`, k-means `indexed` and `compose` (Mick's face, the sunset, the logo gate and the full-colour splash), with `cover`, `logo_gate`, `fetch` and `generate` from `vitakit.downgrade.livearea`.
-- `tools/downgrade/vita.py` wraps `vitakit.downgrade.vita` (which provides `keep_awake()` and `KEEP_AWAKE_SECONDS`), adding only the parity probe's `screenshot` command.
+- `tools/downgrade/vita.py` wraps `vitakit.downgrade.vita` (which provides `keep_awake()` and `KEEP_AWAKE_SECONDS`), adding only the parity probe's `screenshot` command and `-diag` default build.
+- `tools/downgrade/keep_awake.py` delegates user-hold detection (`is_person`) to `vitakit.downgrade.lock.user_holder`.
+- PS Vita trophies (`[trophies]` in `port.toml`, `kit:compat/PowerWatch.cs` + `kit:compat/Trophies.cs` bridged by `compat/TrophiesBridge.cs`, `RouteAchievements` in `rewriter/Patches.cs`, and `DrifterTrophy.suprx` via `PIPELINE.native_plugins`): see [trophies.md](trophies.md).
 
 ### tools/downgrade: C#, C, patches and scripts
 

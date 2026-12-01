@@ -36,6 +36,7 @@ using UnityEngine;
 //   Scriptables.cs       per-frame script costs: PowerQuest's scriptable lookups
 //   EffectSprites.cs, EffectShapes.cs  rain, sand and bees drawn as pages; OverlapPoint
 //   Clock.cs             the PS Vita's CPU and GPU clocks (the DrifterClock plugin, native/clock)
+//   TrophiesBridge.cs    bridges vita-port-kit's PowerWatch.cs and Trophies.cs into DrifterCompat
 namespace DrifterCompat
 {
     // The downgrader renames Assembly-CSharp(-firstpass), which Unity reserves for

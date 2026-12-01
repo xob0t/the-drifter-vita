@@ -80,6 +80,7 @@ from common import (
     vita_host,
 )
 from shader_rules import shader_overlay
+from vitakit import trophies
 from vitakit.downgrade import doctor, progress
 from vitakit.downgrade.pipeline import (
     PACKAGE_CHUNK,  # noqa: F401
@@ -201,9 +202,12 @@ COMPAT_SOURCES = [
             'EffectSprites',
             'EffectShapes',
             'Clock',
+            'TrophiesBridge',
         )
     ),
 ]
+# Kit compat parts staged at compile time (rendered with Drifter's names from port.toml [assets]).
+KIT_COMPAT_SOURCES = ('kit:compat/PowerWatch.cs', 'kit:compat/Trophies.cs')
 COMPAT_MODULES = ['ParticleSystemModule', 'AnimationModule', 'AudioModule', 'TextRenderingModule', 'Physics2DModule']
 DIAG_SOURCES = [HERE / 'diag' / f'{name}.cs' for name in ('Diag', 'Checks', 'Experiments', 'Remote', 'Run', 'Timers')]
 REWRITER_SOURCES = [
@@ -243,7 +247,7 @@ def compile_tools(version, platform):
     if not cecil.exists() or cecil.read_bytes() != mono_cecil().read_bytes():
         shutil.copy2(mono_cecil(), cecil)
     compat = bin_dir / 'DrifterCompat.dll'
-    engine_library(version, compat, COMPAT_SOURCES, COMPAT_MODULES)
+    engine_library(version, compat, [*COMPAT_SOURCES, *(source(name) for name in KIT_COMPAT_SOURCES)], COMPAT_MODULES)
     rewriter = bin_dir / 'DowngradeAssemblies.exe'
     compile_csharp([CSC, '/nologo', f'/r:{cecil}', f'/out:{rewriter}', *REWRITER_SOURCES])
     compile_csharp([CSC, '/nologo', f'/r:{cecil}', f'/out:{bin_dir / "StubAssembly.exe"}', source('StubAssembly.cs')])
@@ -492,6 +496,9 @@ def build(
         if relative.suffix == '.cs':
             write_if_changed(project / relative, content)
     app = ['-vitaTitleId', VITA_TITLE_ID, '-vitaAppVersion', PIPELINE.app_version()] if platform == 'vita' else []
+    if platform == 'vita' and trophies.configured(PIPELINE.port):
+        trophy_set, trp_path, _ = trophies.build_port(PIPELINE.port)
+        app += ['-vitaNpCommId', trophy_set.np_comm_id, '-vitaTrophyPack', str(trp_path)]
     server = cache_server()
     target = 'PSP2' if platform == 'vita' else 'Win64'
     if server:
@@ -611,6 +618,7 @@ def work_files(version):
         WORK / 'shaders',
         WORK / 'upstream',
         WORK / 'livearea',
+        WORK / 'trophies',
         WORK / 'builder',
         WORK / 'native',
         build_dir(version, 'il2cpp', 'vita'),
@@ -751,6 +759,7 @@ def main():
         )
         if args.platform == 'vita':
             native_plugins(output)
+            trophies.install(output, PIPELINE.port)
     if args.stage in ('package', 'deploy') or (args.stage == 'all' and args.platform == 'vita'):
         vpk = package_vita(build_dir(args.version, 'il2cpp', 'vita', args.diag, unity))
         if args.stage == 'deploy':

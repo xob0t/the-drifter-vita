@@ -817,6 +817,31 @@ class BuilderHooks(unittest.TestCase):
             native.assert_called_once_with(out)
 
 
+class Trophies(unittest.TestCase):
+    def test_port_trophies_config_and_builder_settings(self):
+        from vitakit import trophies
+        from vitakit.builder import editor_settings
+
+        p = port.current()
+        self.assertTrue(trophies.configured(p))
+        trophy_set = trophies.load(p)
+        self.assertEqual(trophy_set.np_comm_id, 'DRFT00001_00')
+        self.assertEqual(trophy_set.policy, 'large')
+        self.assertIsNotNone(trophy_set.platinum)
+        self.assertEqual(len(trophy_set.items), 18)
+        self.assertEqual(trophy_set.points, 1020)
+        self.assertEqual(trophy_set.warnings, [])
+        for path in (trophy_set.icon, *(t.icon for t in trophy_set.all_trophies)):
+            self.assertTrue(path.is_file(), f'missing trophy icon {path}')
+        settings = editor_settings.build_script()
+        self.assertEqual(settings['psp2NPCommsID'], 'DRFT00001_00')
+        self.assertEqual(settings['psp2NPTrophyPackPath'], 'sce_sys/trophy/DRFT00001_00/TROPHY.TRP')
+
+    def test_kit_compat_sources_listed(self):
+        self.assertIn('kit:compat/PowerWatch.cs', pipeline.KIT_COMPAT_SOURCES)
+        self.assertIn('kit:compat/Trophies.cs', pipeline.KIT_COMPAT_SOURCES)
+
+
 if __name__ == '__main__':
     os.chdir(HERE)
     unittest.main()

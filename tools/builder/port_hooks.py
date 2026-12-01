@@ -1,5 +1,6 @@
-"""The Drifter's builder hooks (port.toml [builder] hooks): finish adds the native plugins (DrifterClock.suprx) as
-pipeline.py build does, and package makes the VPK for make.py --vpk."""
+"""The Drifter's builder hooks (port.toml [builder] hooks): finish adds the native plugins
+(DrifterClock.suprx and DrifterTrophy.suprx) as pipeline.py build does, and package makes the VPK
+for make.py --vpk."""
 
 import sys
 from pathlib import Path
