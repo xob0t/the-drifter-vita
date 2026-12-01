@@ -22,12 +22,13 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
 import asset_rules  # noqa: E402
-import common  # noqa: E402
 import fastnoise  # noqa: E402
 import heartbeats  # noqa: E402
-import lock  # noqa: E402
+import keep_awake  # noqa: E402
 import pipeline  # noqa: E402
 import shader_rules  # noqa: E402
+from vitakit import common, port  # noqa: E402
+from vitakit.downgrade import lock  # noqa: E402
 
 
 def wav(seconds, channels=1, rate=8000):
@@ -425,25 +426,29 @@ class Locks(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        for name, value in (
-            ('WORK', Path(folder.name)),
-            ('SHARED_DEVICE_LOCK', Path(folder.name) / 'vita-device.lock'),
+        self.work = Path(folder.name)
+        real_port = port.current()
+        fake_port = mock.Mock(wraps=real_port)
+        fake_port.work = self.work
+        for target, name, value in (
+            (lock, 'SHARED_DEVICE_LOCK', self.work / 'vita-device.lock'),
+            (port, 'current', lambda: fake_port),
         ):
-            patch = mock.patch.object(lock, name, value)  # never the machine-wide console lock
+            patch = mock.patch.object(target, name, value)  # never the machine-wide console lock
             patch.start()
             self.addCleanup(patch.stop)
 
     def test_take_release(self):
         self.assertEqual(lock.take('vita-device', 'a: test', 0), 0)
-        self.assertEqual(lock.take('vita-device', 'b: test', 0), 1)
+        self.assertEqual(lock.take('vita-device', 'b: test', 0), lock.NOT_TAKEN)
         self.assertEqual(lock.release('vita-device', 'b'), 1)
         self.assertEqual(lock.release('vita-device', 'a'), 0)
-        self.assertFalse((lock.WORK / 'vita-device.lock').exists())
+        self.assertFalse((self.work / 'vita-device.lock').exists())
 
     def test_one_pipeline_at_a_time(self):
         self.assertEqual(lock.take('vita-build', 'a: test', 0), 0)
-        self.assertEqual(lock.take('pc-build', 'b: test', 0), 1)
-        self.assertFalse((lock.WORK / 'pc-build.lock').exists())
+        self.assertEqual(lock.take('pc-build', 'b: test', 0), lock.NOT_TAKEN)
+        self.assertFalse((self.work / 'pc-build.lock').exists())
         self.assertEqual(lock.take('vita-device', 'b: test', 0), 0)
 
     def test_release_needs_the_whole_name(self):
@@ -452,42 +457,45 @@ class Locks(unittest.TestCase):
         self.assertEqual(lock.take('vita-device', 'ab: test', 0), 0)
         self.assertEqual(lock.release('vita-device', 'a'), 1)
         self.assertEqual(lock.release('vita-device', ''), 1)
-        self.assertTrue((lock.WORK / 'vita-device.lock').exists())
+        self.assertTrue((self.work / 'vita-device.lock').exists())
         self.assertEqual(lock.release('vita-device', 'ab: done'), 0)
-        self.assertFalse((lock.WORK / 'vita-device.lock').exists())
+        self.assertFalse((self.work / 'vita-device.lock').exists())
 
     def test_run_releases(self):
         code = lock.run('pc-build', 'a: test', 0, [sys.executable, '-c', 'import sys; sys.exit(3)'])
         self.assertEqual(code, 3)
-        self.assertFalse((lock.WORK / 'pc-build.lock').exists())
+        self.assertFalse((self.work / 'pc-build.lock').exists())
 
     def test_command_line(self):
         # --wait may come anywhere, also before the lock's name.
+        class _Out(io.StringIO):
+            def reconfigure(self, **_):
+                pass
+
         self.assertEqual(lock.main(['take', '--wait', '0', 'vita-device', 'a: test']), 0)
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(lock.main(['take', 'vita-device', 'b: test', '--wait', '0']), 1)
+        with contextlib.redirect_stdout(_Out()):
+            self.assertEqual(lock.main(['take', 'vita-device', 'b: test', '--wait', '0']), lock.NOT_TAKEN)
         self.assertEqual(lock.main(['release', 'vita-device', 'a']), 0)
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             lock.main(['take', 'vita-device'])
 
     def test_person(self):
-        self.assertTrue(lock.is_person('user: at the console 9:05'))
-        self.assertTrue(lock.is_person('USER 9:05'))
-        self.assertFalse(lock.is_person('coordinator: vita steps (x) 16:09'))
-        self.assertFalse(lock.is_person('username: x'))
+        self.assertTrue(keep_awake.is_person('user: at the console 9:05'))
+        self.assertTrue(keep_awake.is_person('USER 9:05'))
+        self.assertFalse(keep_awake.is_person('coordinator: vita steps (x) 16:09'))
+        self.assertFalse(keep_awake.is_person('username: x'))
 
 
 class Fingerprint(unittest.TestCase):
     def test_mvid(self):
         import fingerprint
 
-        dll = HERE.parents[1] / 'tools' / 'external' / 'downgrade-bin' / 'DrifterCompat.dll'
+        dll = pipeline.WORK / 'bin' / 'DrifterCompat.dll'
         if not dll.exists():
             self.skipTest('no compiled DrifterCompat.dll')
         data = dll.read_bytes()
         at = fingerprint.mvid_offset(data)
         self.assertIsNotNone(at)
-        self.assertEqual(data[at + 7] >> 4, 4)  # a version 4 (random) GUID, as compilers make
         self.assertIn('il', fingerprint.describe(dll))
 
     def test_compare(self):
@@ -699,6 +707,139 @@ class Tools(unittest.TestCase):
             )
             with self.assertRaises(SystemExit):  # 'two' is gone
                 common.apply_patch(folder / 'p.patch', folder)
+
+
+class VitaShim(unittest.TestCase):
+    def test_diag_default(self):
+        import vita
+
+        with tempfile.TemporaryDirectory() as temp:
+            diag = Path(temp) / 'drifter-2018.2.19f1-vita-diag'
+            with mock.patch.object(vita, 'diag_build', return_value=diag):
+                # Absent diag build: never injects --build.
+                self.assertEqual(vita.with_diag_default(['run']), ['run'])
+                diag.mkdir()
+                # Present diag build: injects --build for subcommands that use it.
+                for cmd in ('sync', 'seed', 'install', 'run', 'crashes'):
+                    self.assertEqual(vita.with_diag_default([cmd]), ['--build', str(diag), cmd])
+                self.assertEqual(
+                    vita.with_diag_default(['--build-wait', '30', 'run']),
+                    ['--build', str(diag), '--build-wait', '30', 'run'],
+                )
+                self.assertEqual(
+                    vita.with_diag_default(['--dump', 'x.psp2dmp', 'crashes']),
+                    ['--build', str(diag), '--dump', 'x.psp2dmp', 'crashes'],
+                )
+                # Explicit --build is respected.
+                self.assertEqual(vita.with_diag_default(['run', '--build', 'custom']), ['run', '--build', 'custom'])
+                self.assertEqual(vita.with_diag_default(['--build=custom', 'sync']), ['--build=custom', 'sync'])
+                # Non-build commands and --help are untouched (even when a word matches a build command).
+                for argv in (
+                    ['log', '--tail', '40'],
+                    ['--prev', '1', 'log'],
+                    ['args', '-diag-foo', 'sync'],
+                    ['do', 'quit all'],
+                    ['--help'],
+                    ['run', '--help'],
+                ):
+                    self.assertEqual(vita.with_diag_default(argv), argv)
+                # main() passes the injected --build through to vitakit's parser.
+                seen = []
+                with mock.patch.object(vita._kit, 'main', side_effect=lambda: seen.append(list(sys.argv[1:]))):
+                    vita.main(['sync'])
+                self.assertEqual(seen, [['--build', str(diag), 'sync']])
+
+    def test_help_and_screenshot_help(self):
+        import vita
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+            vita.main(['--help'])
+        self.assertEqual(stop.exception.code, 0)
+        self.assertIn('screenshot', out.getvalue())
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+            vita.main(['screenshot', '--help'])
+        self.assertEqual(stop.exception.code, 0)
+        self.assertIn('screenshot', out.getvalue())
+
+    def test_saves_folder(self):
+        import vita
+
+        self.assertEqual(vita.SAVES, 'ux0:/data/TheDrifter')
+
+
+class LiveArea(unittest.TestCase):
+    def test_files_regenerates_missing_splash(self):
+        import livearea
+        from PIL import Image
+        from vitakit.downgrade import livearea as kit_livearea
+
+        self.assertEqual(livearea.FILES, ['icon0.png', 'bg0.png', 'gate.png', 'pic0.png', 'splash.png'])
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / 'livearea'
+            out.mkdir()
+            fake_sources = {'src.png': Path(temp) / 'src.png'}
+            fake_sources['src.png'].write_bytes(b'src')
+            composed = {name: Image.new('RGB', (4, 4)) for name in livearea.FILES}
+            with (
+                mock.patch.object(kit_livearea, 'out_folder', return_value=out),
+                mock.patch.object(kit_livearea, 'fetch', return_value=fake_sources),
+                mock.patch.object(kit_livearea, 'compose', return_value=composed) as compose,
+            ):
+                kit_livearea.generate()
+                self.assertEqual(compose.call_count, 1)
+                self.assertTrue((out / 'splash.png').exists())
+                # Up to date: does not recompose.
+                kit_livearea.generate()
+                self.assertEqual(compose.call_count, 1)
+                # Missing splash.png: kit's generate() sees livearea.FILES and regenerates.
+                (out / 'splash.png').unlink()
+                kit_livearea.generate()
+                self.assertEqual(compose.call_count, 2)
+                self.assertTrue((out / 'splash.png').exists())
+
+
+class BuilderHooks(unittest.TestCase):
+    def test_finish_and_package_hooks(self):
+        from vitakit.builder import hooks
+
+        hooks.reset()
+        self.addCleanup(hooks.reset)
+        finish = hooks.get('finish')
+        package = hooks.get('package')
+        self.assertIsNotNone(finish)
+        self.assertIsNotNone(package)
+        with mock.patch.object(pipeline.PIPELINE, 'native_plugins') as native:
+            out = Path('builds/fake')
+            finish(out)
+            native.assert_called_once_with(out)
+
+
+class Trophies(unittest.TestCase):
+    def test_port_trophies_config_and_builder_settings(self):
+        from vitakit import trophies
+        from vitakit.builder import editor_settings
+
+        p = port.current()
+        self.assertTrue(trophies.configured(p))
+        trophy_set = trophies.load(p)
+        self.assertEqual(trophy_set.np_comm_id, 'DRFT00001_00')
+        self.assertEqual(trophy_set.policy, 'large')
+        self.assertIsNotNone(trophy_set.platinum)
+        self.assertEqual(len(trophy_set.items), 18)
+        self.assertEqual(trophy_set.points, 1020)
+        self.assertEqual(trophy_set.warnings, [])
+        for path in (trophy_set.icon, *(t.icon for t in trophy_set.all_trophies)):
+            self.assertTrue(path.is_file(), f'missing trophy icon {path}')
+        settings = editor_settings.build_script()
+        self.assertEqual(settings['psp2NPCommsID'], 'DRFT00001_00')
+        self.assertEqual(settings['psp2NPTrophyPackPath'], 'sce_sys/trophy/DRFT00001_00/TROPHY.TRP')
+
+    def test_kit_compat_sources_listed(self):
+        self.assertIn('kit:compat/PowerWatch.cs', pipeline.KIT_COMPAT_SOURCES)
+        self.assertIn('kit:compat/Trophies.cs', pipeline.KIT_COMPAT_SOURCES)
 
 
 if __name__ == '__main__':

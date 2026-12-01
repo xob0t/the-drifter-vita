@@ -1,12 +1,9 @@
-"""Checks of tools/setup.py and doctor.py's pure parts: path detection, version parsing, the checklist.
+"""Checks of tools/setup.py and vitakit.downgrade.doctor with The Drifter's port.toml.
 
 uv run python -m unittest discover tools/downgrade/tests
 """
 
-import contextlib
 import hashlib
-import importlib.util
-import io
 import sys
 import tempfile
 import unittest
@@ -16,13 +13,9 @@ from unittest import mock
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
-import common  # noqa: E402
-import doctor  # noqa: E402
-from doctor import Check  # noqa: E402
-
-_spec = importlib.util.spec_from_file_location('drifter_setup', HERE.parent / 'setup.py')
-setup = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(setup)
+from vitakit import common, port, setup  # noqa: E402
+from vitakit.downgrade import doctor  # noqa: E402
+from vitakit.downgrade.doctor import Check  # noqa: E402
 
 
 class Versions(unittest.TestCase):
@@ -86,17 +79,17 @@ class Steam(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             game = Path(temp)
             self.assertFalse(doctor.check_game(game).ok)
-            (game / doctor.GAME_EXE).write_bytes(b'')
+            (game / doctor.game_exe()).write_bytes(b'')
             data = game / 'TheDrifter_Data'
             (data / 'Managed').mkdir(parents=True)
             (data / 'globalgamemanagers').write_bytes(bytes(48) + b'2019.4.1f1\0' + bytes(16))
             self.assertIn('2019.4.1f1', doctor.check_game(game).detail)
-            (data / 'globalgamemanagers').write_bytes(bytes(48) + doctor.SOURCE_VERSION.encode() + bytes(16))
+            (data / 'globalgamemanagers').write_bytes(bytes(48) + common.SOURCE_VERSION.encode() + bytes(16))
             self.assertIn('Assembly-CSharp', doctor.check_game(game).detail)
             (data / 'Managed' / 'Assembly-CSharp.dll').write_bytes(b'')
             self.assertIn('another release', doctor.check_game(game).detail)
             empty = hashlib.sha256(b'').hexdigest()
-            with mock.patch.dict(doctor.GAME_CODE, {empty: 'Steam'}):
+            with mock.patch.dict(port.current().section('doctor')['game_code'], {empty: 'Steam'}):
                 self.assertTrue(doctor.check_game(game).ok)
 
 
@@ -139,32 +132,6 @@ class VitaSdk(unittest.TestCase):
             found = [p.relative_to(root).as_posix() for p in setup.msi_files([root, root / 'Tools'], depth=3)]
             self.assertEqual(found, ['Tools/TMServer-1.msi', 'a/b/c/PublishingTools.MSI'])
 
-    def test_our_sdk(self):
-        """Only a folder setup created or filled is marked; pipeline.py clean deletes what it lists."""
-        from types import SimpleNamespace
-
-        with tempfile.TemporaryDirectory() as temp:
-            source = Path(temp) / 'mine' / 'sdk'
-            for tool in doctor.SDK_TOOLS:
-                (source / tool).parent.mkdir(parents=True, exist_ok=True)
-                (source / tool).write_bytes(b'')
-            for name, ours in (('new', True), ('busy', False)):
-                destination = Path(temp) / name
-                if not ours:
-                    destination.mkdir()
-                    (destination / 'other.txt').write_bytes(b'')
-                args = SimpleNamespace(vita_sdk_dir=str(destination), dry_run=False)
-                with contextlib.redirect_stdout(io.StringIO()):
-                    sdk = setup.Setup(args).install_sdk(source.parent)
-                self.assertEqual((destination / setup.SDK_MARKER).exists(), ours)
-                with mock.patch.object(setup, 'setting', return_value=str(sdk)):
-                    self.assertEqual(setup.our_sdk(), destination if ours else None)
-                if ours:  # only what setup put there
-                    (destination / 'later.txt').write_bytes(b'')
-                    self.assertEqual(setup.sdk_parts(destination), ([destination / 'sdk'], True))
-            self.assertFalse(setup.setup_may_own(Path(Path(temp).anchor)))  # never a drive's root
-            self.assertTrue(setup.setup_may_own(Path(temp) / 'nothing-here-yet'))
-
     def test_downloads(self):
         self.assertEqual(set(doctor.SCE_INSTALLER_DOWNLOADS), set(doctor.SCE_INSTALLERS))
         for url, digest in [doctor.VITA_SDK_ZIP, *doctor.VITA_SDK_PATCHES, *doctor.SCE_INSTALLER_DOWNLOADS.values()]:
@@ -182,21 +149,19 @@ class VitaSdk(unittest.TestCase):
 
 
 class Signatures(unittest.TestCase):
-    SUBJECT = 'CN=Unity Technologies Aps, OU=Core Developer Services, O=Unity Technologies Aps, L=Kobenhavn K, C=DK'
-
     def test_unity_signer(self):
-        self.assertTrue(doctor.signer_is_unity('Valid', self.SUBJECT))
-        self.assertTrue(doctor.signer_is_unity('Valid', 'CN=Unity Technologies SF, O=Unity Technologies SF, C=US'))
-        self.assertFalse(doctor.signer_is_unity('HashMismatch', self.SUBJECT))
+        self.assertTrue(doctor.signer_is_unity('Valid', 'Unity Technologies ApS'))
+        self.assertTrue(doctor.signer_is_unity('Valid', 'Unity Technologies SF'))
+        self.assertTrue(doctor.signer_is_unity('Valid', 'Unity Technologies'))
+        self.assertFalse(doctor.signer_is_unity('HashMismatch', 'Unity Technologies ApS'))
         self.assertFalse(doctor.signer_is_unity('NotSigned', ''))
-        self.assertFalse(doctor.signer_is_unity('Valid', 'CN=Unity Technologies, O=Someone Else'))
-        self.assertFalse(doctor.signer_is_unity('Valid', 'CN=x, O=Unity Technologies Fan Club'))
+        self.assertFalse(doctor.signer_is_unity('Valid', 'Someone Else'))
+        self.assertFalse(doctor.signer_is_unity('Valid', 'Unity Technologies Fan Club'))
 
     def test_microsoft_signature(self):
-        microsoft = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
-        self.assertTrue(doctor.signer_is_microsoft('Valid', microsoft))
-        self.assertFalse(doctor.signer_is_microsoft('HashMismatch', microsoft))
-        self.assertFalse(doctor.signer_is_microsoft('Valid', 'CN=x, O=Microsoft Corporation Fans'))
+        self.assertTrue(doctor.signer_is_microsoft('Valid', 'Microsoft Corporation'))
+        self.assertFalse(doctor.signer_is_microsoft('HashMismatch', 'Microsoft Corporation'))
+        self.assertFalse(doctor.signer_is_microsoft('Valid', 'Microsoft Corporation Fans'))
 
     def test_vc_runtime(self):
         found = doctor.vc_runtime()  # None on a Windows without the runtime
@@ -228,11 +193,12 @@ class Checklist(unittest.TestCase):
             Check('Node.js', False, 'not found', 'winget install node', required=False),
         ]
         lines, failed = doctor.summarize(checks)
+        plain = [line.plain for line in lines]
         self.assertEqual(failed, 1)
-        self.assertEqual(lines[0], '  [   ok   ] Editor   C:/Unity')
-        self.assertTrue(lines[1].startswith('  [MISSING ] SDK'))
-        self.assertTrue(lines[2].strip() == 'fix: setup.py --vita-sdk x')
-        self.assertTrue(lines[3].startswith('  [optional] Node.js'))
+        self.assertEqual(plain[0], '  [   ok   ] Editor   C:/Unity')
+        self.assertTrue(plain[1].startswith('  [MISSING ] SDK'))
+        self.assertTrue(plain[2].strip() == 'fix: setup.py --vita-sdk x')
+        self.assertTrue(plain[3].startswith('  [optional] Node.js'))
         self.assertEqual(doctor.summarize([Check('a', True)])[1], 0)
 
     def test_env(self):
@@ -241,39 +207,8 @@ class Checklist(unittest.TestCase):
         self.assertEqual(common.effective_env('', None, 'c'), ('c', True))
         self.assertEqual(common.effective_env(None, None, None), (None, False))
 
-    def test_space(self):
-        for target in doctor.TARGETS:
-            self.assertGreater(doctor.space_needed(target, False), doctor.space_needed(target, True))
-        self.assertGreater(doctor.space_needed('vita', False), doctor.space_needed('windows', False))
-
-    def test_stage_checks(self):
-        names = lambda *a: [c.name for c in doctor.stage_checks(*a, game=Path('nowhere'))]  # noqa: E731
-        rip = names('rip', 'windows', 'mono')
-        self.assertIn('AssetRipper 2.0.0', rip)
-        self.assertNotIn('Unity 2018.2.19f1 editor', rip)
-        build = names('build', 'vita', 'il2cpp')
-        self.assertIn("Unity's files", build)  # the PS Vita build runs no editor
-        self.assertNotIn('Unity 2018.2.19f1 editor', build)
-        self.assertIn('PS Vita SDK', build)
-        self.assertNotIn('AssetRipper 2.0.0', build)
-        unity = [c.name for c in doctor.stage_checks('build', 'vita', 'il2cpp', game=Path('nowhere'), unity=True)]
-        self.assertIn('PS Vita module', unity)
-        self.assertIn('Unity 2018.2.19f1 editor', unity)
-        # Only the editor's PS Vita build (--unity) needs Target Manager Server and Publishing Tools.
-        manager = lambda unity: next(  # noqa: E731
-            c
-            for c in doctor.stage_checks('build', 'vita', 'il2cpp', game=Path('nowhere'), unity=unity)
-            if c.name.startswith('Target Manager')
-        )
-        self.assertFalse(manager(False).required)
-        self.assertTrue(manager(True).required)
-        everything = names('all', 'windows', 'il2cpp')
-        self.assertEqual(len(everything), len(set(everything)))
-        self.assertIn('Visual Studio C++ tools', everything)
-        self.assertNotIn('Assembled project', everything)
-        self.assertIn('DRIFTER_VITA_HOST', names('deploy', 'vita', 'il2cpp'))
-        self.assertEqual(doctor.target_of('vita', 'mono'), 'vita')
-        self.assertEqual(doctor.target_of('windows', 'il2cpp'), 'il2cpp')
+    def test_python_modules(self):
+        self.assertTrue(doctor.check_python().ok)
 
 
 if __name__ == '__main__':

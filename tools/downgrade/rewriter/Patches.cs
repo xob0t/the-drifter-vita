@@ -562,4 +562,22 @@ partial class DowngradeAssemblies
         }
         return count;
     }
+
+    // PS Vita trophies (vita-port-kit docs/trophies.md): prepend DrifterCompat.Trophies.Unlock(name)
+    // to SystemAchievements::Unlock(string) (also called on save restore). Unknown keys are ignored
+    // by Trophies.Unlock's runtime map; on Windows Trophies.Unlock is a no-op.
+    static int RouteAchievements(ModuleDefinition module)
+    {
+        TypeDefinition type = GameType(module, "SystemAchievements");
+        if (type == null) return 0;
+        MethodDefinition unlock = type.Methods.FirstOrDefault(m =>
+            m.Name == "Unlock" && m.HasBody && m.Parameters.Count == 1 &&
+            m.Parameters[0].ParameterType.FullName == "System.String");
+        if (unlock == null) return 0;
+        MethodReference trophyUnlock = CompatMethod(module, "Trophies", "Unlock");
+        WidenBranches(unlock.Body);
+        // Instance method Unlock(string name): arg 0 is this, arg 1 is name.
+        Prepend(unlock, Instruction.Create(OpCodes.Ldarg_1), Instruction.Create(OpCodes.Call, trophyUnlock));
+        return 1;
+    }
 }

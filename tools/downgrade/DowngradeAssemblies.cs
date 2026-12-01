@@ -114,6 +114,7 @@ partial class DowngradeAssemblies
         new Pass("patches", Scope.All, SubmitAfterIntroSkip),
         new Pass("patches", Scope.Game, PatchSourceFilters),
         new Pass("patches", Scope.All, PatchWaterSprite),
+        new Pass("trophies", Scope.Game, RouteAchievements),
         // CacheCalls and the per-frame costs (ScriptCosts.cs, Gameplay.cs)
         new Pass("scriptCosts", Scope.Game, RewriteGetScript),
         new Pass("scriptCosts", Scope.Game, CacheCalls),

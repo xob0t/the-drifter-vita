@@ -1,0 +1,206 @@
+# The Drifter's identity and options for vita-port-kit (vitakit.port); docs/kit-migration.md has what moved.
+
+[game]
+name = "The Drifter"
+slug = "drifter"
+exe = "TheDrifter.exe"
+steam_folder = "The Drifter"
+steam_app_id = "1170570"
+gog_folder = "The Drifter"
+env_prefix = "DRIFTER"
+source_unity = "2020.3.49f1"
+
+[target]
+unity = "2018.2.19f1"
+
+[assets]
+prefix = "Drifter"
+game_assembly = "Recovered.Drifter"
+
+[builder]
+content_id = "IV0000-DRFT00001_00-THEDRIFTERVITA00"
+imported_order = "guid"
+hooks = "tools/builder/port_hooks.py"
+# short_title defaults to [game] name, "The Drifter"
+
+[downgrade]
+assemblies_suffix = false
+uscsandbox_patches = ["swizzle"]
+
+[vita]
+title_id = "DRFT00001"
+data_folder = "drifter"
+saves_folder = "TheDrifter"
+
+[setup]
+# vita = "builder" (the default): the builder makes the PS Vita player
+
+[paths]
+# the defaults: the PS Vita build's deepest file is 137 characters below the repository
+
+[doctor]
+gog_id = "1629486561"
+first_build_gb = { windows = 10, il2cpp = 12, vita = 15 }
+rebuild_gb = { windows = 3, il2cpp = 4, vita = 5 }
+
+[doctor.game_code]
+"fc939732d5d9c86a187352a43f60cbc1fefe17bc79ea7d277c9de8e6c51ae334" = "Steam"
+"87860bbb5b316d6ee67a5106baa12f3536002e4ef56d7e1e24926bb589407d91" = "GOG 1.1.5"
+
+[livearea]
+module = "livearea"
+
+[trophies]
+# np_comm_id defaults to "<[vita] title_id>_00" ("DRFT00001_00")
+policy = "large"
+detail = "Trophies for The Drifter."
+icon = "assets/trophies/icon0.png"
+
+[trophies.platinum]
+name = "Master Drifter"
+detail = "Unlock every trophy in The Drifter."
+icon = "assets/trophies/platinum.png"
+
+[[trophies.items]]
+id = 1
+key = "Ch1"
+grade = "B"
+name = "Welcoming Party"
+detail = "Complete chapter 1"
+icon = "assets/trophies/01-ch1.png"
+
+[[trophies.items]]
+id = 2
+key = "Ch2"
+grade = "B"
+name = "Deceased Estate"
+detail = "Complete chapter 2"
+icon = "assets/trophies/02-ch2.png"
+
+[[trophies.items]]
+id = 3
+key = "Ch3"
+grade = "B"
+name = "From Out The Grave"
+detail = "Complete chapter 3"
+icon = "assets/trophies/03-ch3.png"
+
+[[trophies.items]]
+id = 4
+key = "Ch4"
+grade = "B"
+name = "The Hunter Hunted"
+detail = "Complete chapter 4"
+icon = "assets/trophies/04-ch4.png"
+
+[[trophies.items]]
+id = 5
+key = "Ch5"
+grade = "S"
+name = "Chains That Bind"
+detail = "Complete chapter 5"
+icon = "assets/trophies/05-ch5.png"
+
+[[trophies.items]]
+id = 6
+key = "Ch6"
+grade = "S"
+name = "Best Laid Plans"
+detail = "Complete chapter 6"
+icon = "assets/trophies/06-ch6.png"
+
+[[trophies.items]]
+id = 7
+key = "Ch7"
+grade = "S"
+name = "Rogue Hypothesis"
+detail = "Complete chapter 7"
+icon = "assets/trophies/07-ch7.png"
+
+[[trophies.items]]
+id = 8
+key = "Ch8"
+grade = "S"
+name = "A Lesson In History"
+detail = "Complete chapter 8"
+icon = "assets/trophies/08-ch8.png"
+
+[[trophies.items]]
+id = 9
+key = "End"
+grade = "G"
+name = "The Drifter"
+detail = "Complete the final chapter"
+icon = "assets/trophies/09-end.png"
+
+[[trophies.items]]
+id = 10
+key = "ButcherHat"
+grade = "G"
+name = "Noggin'"
+detail = "See what's under the Bucket Butcher's hat"
+icon = "assets/trophies/10-butcherhat.png"
+
+[[trophies.items]]
+id = 11
+key = "Eat"
+grade = "G"
+name = "Stuff Your Gob"
+detail = "Eat all the food at Annie's house"
+icon = "assets/trophies/11-eat.png"
+
+[[trophies.items]]
+id = 12
+key = "Tea"
+grade = "G"
+name = "Fancy A Cuppa?"
+detail = "Offer tea to everyone"
+icon = "assets/trophies/12-tea.png"
+
+[[trophies.items]]
+id = 13
+key = "Petrol"
+grade = "G"
+name = "Misspent Youth"
+detail = "Reminisce with Bill over a can of petrol"
+icon = "assets/trophies/13-petrol.png"
+
+[[trophies.items]]
+id = 14
+key = "Crypt"
+grade = "G"
+name = "Crypt Keeper"
+detail = "Escape the crypt without dying"
+icon = "assets/trophies/14-crypt.png"
+
+[[trophies.items]]
+id = 15
+key = "Deaths"
+grade = "G"
+name = "Cat Like Reflexes"
+detail = "Beat the game in 9 lives"
+icon = "assets/trophies/15-deaths.png"
+
+[[trophies.items]]
+id = 16
+key = "Brick"
+grade = "S"
+name = "Violent Mind"
+detail = "Consider braining the caretaker"
+icon = "assets/trophies/16-brick.png"
+
+[[trophies.items]]
+id = 17
+key = "Squeeze"
+grade = "G"
+name = "A Bit Moreish"
+detail = "Go back for more squeeze 3 times"
+icon = "assets/trophies/17-squeeze.png"
+
+[[trophies.items]]
+id = 18
+key = "Breath"
+grade = "G"
+name = "Gratuitous Reference"
+detail = "I can hold my breath for ten minutes!"
+icon = "assets/trophies/18-breath.png"

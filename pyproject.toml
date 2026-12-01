@@ -5,21 +5,11 @@ description = "Translate The Drifter's PC build into a Unity 2018.2 project"
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
-    "dnfile>=0.18.0",
-    "lz4>=4.4.5",
+    # The shared tools (pipeline engine, setup, doctor, builder, console tools); it brings the builder's packages.
+    "vitakit",
+    # The port's own tools: the noise texture, the capture and parity images, the LiveArea art.
     "numpy>=2.5.3",
     "pillow>=12.3.0",
-    # vita.py crashes --pull reads the dump with vita-parse-core, which imports elftools.common.py3compat;
-    # later releases removed it.
-    "pycryptodome>=3.24.0",
-    "pyelftools==0.29",
-    # Downloads check TLS with Windows' certificate store (common.py): a fresh Windows fetches root
-    # certificates on first use, so Python's own copy of the store lacks some (archive.org's).
-    "pyyaml>=6.0.3",
-    "quicktex>=0.3.1",
-    "rich>=15.0.0",
-    "soundfile>=0.14.0",
-    "truststore>=0.10",
     # The exported project's texture and atlas data; pinned to the version the rules were written against.
     "unitypy==1.25.3",
 ]
@@ -28,6 +18,9 @@ dependencies = [
 [tool.uv]
 package = false
 
+[tool.uv.sources]
+vitakit = { git = "https://github.com/xob0t/vita-port-kit", rev = "59ac8d784e1dab85876b0cf9f699247646ab3952" }
+
 [dependency-groups]
 dev = [
     "ruff>=0.16.10",
@@ -35,7 +28,7 @@ dev = [
 
 [tool.ruff]
 line-length = 120
-extend-exclude = ["work", "artifacts", "builds", "tools/external"]
+extend-exclude = ["work", "artifacts", "builds"]
 
 [tool.ruff.format]
 quote-style = "single"
@@ -53,4 +46,3 @@ select = [
     "PERF",    # performance anti-patterns
     "RUF",     # ruff's own rules
 ]
-

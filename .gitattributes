@@ -2,3 +2,4 @@
 # each file's own line endings (README.md, DowngradeAssemblies.cs, rewriter/*.cs and a few others
 # are CRLF, most sources LF); with core.autocrlf a checkout would otherwise rewrite them.
 * -text
+VERSION export-subst

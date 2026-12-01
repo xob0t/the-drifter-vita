@@ -17,10 +17,10 @@ from unittest import mock
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
-import doctor  # noqa: E402
 import pipeline  # noqa: E402
-import progress  # noqa: E402
 from rich.console import Console  # noqa: E402
+from vitakit.downgrade import doctor, progress  # noqa: E402
+from vitakit.downgrade import pipeline as kit_pipeline  # noqa: E402
 
 
 class LastLine(unittest.TestCase):
@@ -78,7 +78,8 @@ class Lines(unittest.TestCase):
         )
         console = Console(file=io.StringIO(), width=200, force_terminal=True, color_system='standard', no_color=False)
         with console.capture() as captured:
-            doctor.show(console, *lines)
+            for line in lines:
+                console.print(line)
         self.assertEqual(failed, 1)
         # The status tags, and only they, get the colors.
         self.assertIn('\x1b[32m[   ok   ]\x1b[0m Game', captured.get())
@@ -87,12 +88,13 @@ class Lines(unittest.TestCase):
 
 
 class Package(unittest.TestCase):
-    def test_same_as_zipfile_write(self):
-        """package_vita writes each file a piece at a time; the entries are those ZipFile.write writes."""
+    def test_reproducible_vpk(self):
+        """package_vita writes each file a piece at a time with fixed headers so two packagings match."""
         with tempfile.TemporaryDirectory() as folder:
             build = Path(folder) / 'drifter-vita'
-            (build / 'Media').mkdir(parents=True)
+            (build / 'Media' / 'Modules').mkdir(parents=True)
             (build / 'x.self').write_bytes(b'self')
+            (build / 'Media' / 'Modules' / 'il2CppAssemblies.suprx').write_bytes(b'code')
             rnd = random.Random(1)
             files = []
             for name, size in [('a.bin', 0), ('Media/b.bin', pipeline.PACKAGE_CHUNK + 77), ('Media/c.txt', 5000)]:
@@ -102,26 +104,20 @@ class Package(unittest.TestCase):
                 files.append((name, path))
             items = [('eboot.bin', b'player' * 1000), *files]
             with (
-                mock.patch.object(pipeline, 'vita_app_files', lambda _: iter(items)),
+                mock.patch.object(kit_pipeline, 'vita_app_files', lambda _: iter(items)),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
                 vpk = pipeline.package_vita(build)
-            old = Path(folder) / 'old.vpk'
-            with zipfile.ZipFile(old, 'w', zipfile.ZIP_DEFLATED) as archive:
-                for name, source in items:
-                    archive.writestr(name, source) if isinstance(source, bytes) else archive.write(source, name)
-
-            def entries(path):
-                with zipfile.ZipFile(path) as z:
-                    return [
-                        (i.filename, i.CRC, i.compress_size, i.file_size, i.flag_bits, i.external_attr)
-                        + ((i.date_time,) if i.filename != 'eboot.bin' else ())  # written now
-                        + (z.read(i),)
-                        for i in z.infolist()
-                    ]
-
-            self.assertEqual(entries(vpk), entries(old))
-            self.assertEqual(vpk.stat().st_size, old.stat().st_size)
+                first = vpk.read_bytes()
+                vpk = pipeline.package_vita(build)
+                second = vpk.read_bytes()
+            self.assertEqual(first, second)
+            with zipfile.ZipFile(vpk) as archive:
+                for info, (name, source) in zip(archive.infolist(), items, strict=True):
+                    self.assertEqual(info.filename, name)
+                    self.assertEqual(info.date_time, kit_pipeline.VPK_DATE)
+                    expected = source if isinstance(source, bytes) else source.read_bytes()
+                    self.assertEqual(archive.read(info), expected)
 
 
 if __name__ == '__main__':
