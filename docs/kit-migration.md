@@ -59,7 +59,7 @@ module = "livearea"
 
 ### pyproject.toml
 
-Depends on `vitakit` pinned in `[tool.uv.sources]` to `https://github.com/xob0t/vita-port-kit` at commit `59ac8d784e1dab85876b0cf9f699247646ab3952` (use `uv run --with-editable <kit checkout> ...` to test against a local kit checkout without changing the pin), plus the packages the port's own tools import directly (`numpy`, `pillow`, `unitypy==1.25.3`); drops the packages `vitakit` brings (`dnfile`, `lz4`, `pycryptodome`, `pyelftools`, `pyyaml`, `quicktex`, `rich`, `soundfile`, `truststore`).
+Depends on `vitakit` pinned in `[tool.uv.sources]` to `https://github.com/xob0t/vita-port-kit` at commit `2b4c199b7cdae63671d8e4f9136f84c49fc73380` (use `uv run --with-editable <kit checkout> ...` to test against a local kit checkout without changing the pin), plus the packages the port's own tools import directly (`numpy`, `pillow`, `unitypy==1.25.3`); drops the packages `vitakit` brings (`dnfile`, `lz4`, `pycryptodome`, `pyelftools`, `pyyaml`, `quicktex`, `rich`, `soundfile`, `truststore`).
 
 ### Shims and modules
 

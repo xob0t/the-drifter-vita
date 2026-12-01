@@ -212,7 +212,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.5.3" },
     { name = "pillow", specifier = ">=12.3.0" },
     { name = "unitypy", specifier = "==1.25.3" },
-    { name = "vitakit", git = "https://github.com/xob0t/vita-port-kit?rev=59ac8d784e1dab85876b0cf9f699247646ab3952" },
+    { name = "vitakit", git = "https://github.com/xob0t/vita-port-kit?rev=2b4c199b7cdae63671d8e4f9136f84c49fc73380" },
 ]
 
 [package.metadata.requires-dev]
@@ -810,7 +810,7 @@ wheels = [
 [[package]]
 name = "vitakit"
 version = "0.1.0"
-source = { git = "https://github.com/xob0t/vita-port-kit?rev=59ac8d784e1dab85876b0cf9f699247646ab3952#59ac8d784e1dab85876b0cf9f699247646ab3952" }
+source = { git = "https://github.com/xob0t/vita-port-kit?rev=2b4c199b7cdae63671d8e4f9136f84c49fc73380#2b4c199b7cdae63671d8e4f9136f84c49fc73380" }
 dependencies = [
     { name = "dnfile" },
     { name = "lz4" },
