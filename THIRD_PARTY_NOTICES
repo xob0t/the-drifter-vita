@@ -33,16 +33,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 
-2. tools/downgrade/patches/uscsandbox-swizzle.patch: GPL-3.0
+2. Shared tools (vita-port-kit): GPL-3.0 and vgmstream
 
-This patch changes USCSandbox (https://github.com/nesrak1/USCSandbox), the
-shader decompiler the pipeline downloads at a pinned commit. USCSandbox has
-no license file of its own and reworks code from AssetRipper
-(https://github.com/AssetRipper/AssetRipper), which is under the GNU General
-Public License version 3. The patch is offered under the GNU General Public
-License version 3 (GPL-3.0), like the code it modifies. It is not covered by
-the MIT license in LICENSE. The license text is at
-https://www.gnu.org/licenses/gpl-3.0.txt.
+The USCSandbox swizzle patch (`uscsandbox-swizzle.patch`, GPL-3.0) and the
+builder's HEVAG table (from vgmstream) now live in the shared `vita-port-kit`
+dependency; see `vita-port-kit`'s `THIRD_PARTY_NOTICES` for their terms.
 
 
 3. Not included

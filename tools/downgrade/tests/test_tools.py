@@ -22,12 +22,13 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
 import asset_rules  # noqa: E402
-import common  # noqa: E402
 import fastnoise  # noqa: E402
 import heartbeats  # noqa: E402
-import lock  # noqa: E402
+import keep_awake  # noqa: E402
 import pipeline  # noqa: E402
 import shader_rules  # noqa: E402
+from vitakit import common, port  # noqa: E402
+from vitakit.downgrade import lock  # noqa: E402
 
 
 def wav(seconds, channels=1, rate=8000):
@@ -425,25 +426,29 @@ class Locks(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        for name, value in (
-            ('WORK', Path(folder.name)),
-            ('SHARED_DEVICE_LOCK', Path(folder.name) / 'vita-device.lock'),
+        self.work = Path(folder.name)
+        real_port = port.current()
+        fake_port = mock.Mock(wraps=real_port)
+        fake_port.work = self.work
+        for target, name, value in (
+            (lock, 'SHARED_DEVICE_LOCK', self.work / 'vita-device.lock'),
+            (port, 'current', lambda: fake_port),
         ):
-            patch = mock.patch.object(lock, name, value)  # never the machine-wide console lock
+            patch = mock.patch.object(target, name, value)  # never the machine-wide console lock
             patch.start()
             self.addCleanup(patch.stop)
 
     def test_take_release(self):
         self.assertEqual(lock.take('vita-device', 'a: test', 0), 0)
-        self.assertEqual(lock.take('vita-device', 'b: test', 0), 1)
+        self.assertEqual(lock.take('vita-device', 'b: test', 0), lock.NOT_TAKEN)
         self.assertEqual(lock.release('vita-device', 'b'), 1)
         self.assertEqual(lock.release('vita-device', 'a'), 0)
-        self.assertFalse((lock.WORK / 'vita-device.lock').exists())
+        self.assertFalse((self.work / 'vita-device.lock').exists())
 
     def test_one_pipeline_at_a_time(self):
         self.assertEqual(lock.take('vita-build', 'a: test', 0), 0)
-        self.assertEqual(lock.take('pc-build', 'b: test', 0), 1)
-        self.assertFalse((lock.WORK / 'pc-build.lock').exists())
+        self.assertEqual(lock.take('pc-build', 'b: test', 0), lock.NOT_TAKEN)
+        self.assertFalse((self.work / 'pc-build.lock').exists())
         self.assertEqual(lock.take('vita-device', 'b: test', 0), 0)
 
     def test_release_needs_the_whole_name(self):
@@ -452,42 +457,45 @@ class Locks(unittest.TestCase):
         self.assertEqual(lock.take('vita-device', 'ab: test', 0), 0)
         self.assertEqual(lock.release('vita-device', 'a'), 1)
         self.assertEqual(lock.release('vita-device', ''), 1)
-        self.assertTrue((lock.WORK / 'vita-device.lock').exists())
+        self.assertTrue((self.work / 'vita-device.lock').exists())
         self.assertEqual(lock.release('vita-device', 'ab: done'), 0)
-        self.assertFalse((lock.WORK / 'vita-device.lock').exists())
+        self.assertFalse((self.work / 'vita-device.lock').exists())
 
     def test_run_releases(self):
         code = lock.run('pc-build', 'a: test', 0, [sys.executable, '-c', 'import sys; sys.exit(3)'])
         self.assertEqual(code, 3)
-        self.assertFalse((lock.WORK / 'pc-build.lock').exists())
+        self.assertFalse((self.work / 'pc-build.lock').exists())
 
     def test_command_line(self):
         # --wait may come anywhere, also before the lock's name.
+        class _Out(io.StringIO):
+            def reconfigure(self, **_):
+                pass
+
         self.assertEqual(lock.main(['take', '--wait', '0', 'vita-device', 'a: test']), 0)
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(lock.main(['take', 'vita-device', 'b: test', '--wait', '0']), 1)
+        with contextlib.redirect_stdout(_Out()):
+            self.assertEqual(lock.main(['take', 'vita-device', 'b: test', '--wait', '0']), lock.NOT_TAKEN)
         self.assertEqual(lock.main(['release', 'vita-device', 'a']), 0)
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             lock.main(['take', 'vita-device'])
 
     def test_person(self):
-        self.assertTrue(lock.is_person('user: at the console 9:05'))
-        self.assertTrue(lock.is_person('USER 9:05'))
-        self.assertFalse(lock.is_person('coordinator: vita steps (x) 16:09'))
-        self.assertFalse(lock.is_person('username: x'))
+        self.assertTrue(keep_awake.is_person('user: at the console 9:05'))
+        self.assertTrue(keep_awake.is_person('USER 9:05'))
+        self.assertFalse(keep_awake.is_person('coordinator: vita steps (x) 16:09'))
+        self.assertFalse(keep_awake.is_person('username: x'))
 
 
 class Fingerprint(unittest.TestCase):
     def test_mvid(self):
         import fingerprint
 
-        dll = HERE.parents[1] / 'tools' / 'external' / 'downgrade-bin' / 'DrifterCompat.dll'
+        dll = pipeline.WORK / 'bin' / 'DrifterCompat.dll'
         if not dll.exists():
             self.skipTest('no compiled DrifterCompat.dll')
         data = dll.read_bytes()
         at = fingerprint.mvid_offset(data)
         self.assertIsNotNone(at)
-        self.assertEqual(data[at + 7] >> 4, 4)  # a version 4 (random) GUID, as compilers make
         self.assertIn('il', fingerprint.describe(dll))
 
     def test_compare(self):

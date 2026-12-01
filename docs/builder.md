@@ -1,15 +1,15 @@
 # The builder: building without the Unity editor
 
-The builder (`tools/builder`) builds the PS Vita app from the translated project without running the Unity editor. This is the pipeline's default way to build the Vita app. It needs no Unity license and imports no assets, and a rebuild takes about 5 minutes.
+The builder (`vitakit.builder` from `vita-port-kit`, configured by `[builder]` in `port.toml` and `tools/builder/port_hooks.py`, with a shim at `tools/builder/make.py`) builds the PS Vita app from the translated project without running the Unity editor. This is the pipeline's default way to build the Vita app. It needs no Unity license and imports no assets, and a rebuild takes about 5 minutes.
 
-It does what Unity's import and build would do for this project. It still uses some of Unity's files, but only as data and tools: CGIncludes, the engine and class libraries, IL2CPP, the built-in resources, and the PS Vita player module with its IL2CPP plugin. `setup.py --vita` extracts them from Unity's editor and PS Vita module installers into `tools/external/unity-2018.2.19f1` without installing or running anything; an installed editor works too. It also uses the PS Vita SDK's compiler and linker (psp2cgc, psp2snc, psp2ld). The pipeline's `rip` and `project` stages are the same either way; only `build` differs.
+It does what Unity's import and build would do for this project. It still uses some of Unity's files, but only as data and tools: CGIncludes, the engine and class libraries, IL2CPP, the built-in resources, and the PS Vita player module with its IL2CPP plugin. `setup.py --vita` extracts them from Unity's editor and PS Vita module installers into `%LOCALAPPDATA%\vita-port-kit\unity-2018.2.19f1` without installing or running anything; an installed editor works too. It also uses the PS Vita SDK's compiler and linker (psp2cgc, psp2snc, psp2ld). The app version (`param.sfo` `APP_VER`) comes from the port's latest `vMAJOR.MINOR.PATCH` git tag (`vitakit.version`). The pipeline's `rip` and `project` stages are the same either way; only `build` differs.
 
 ## Usage
 
 ```powershell
 uv run tools/downgrade/pipeline.py build --platform vita           # builds/drifter-2018.2.19f1-vita[-diag]
 uv run tools/downgrade/pipeline.py build --platform vita --unity   # the same with the Unity editor, into -vita-unity[-diag]
-uv run tools/builder/make.py --vpk                                    # the same as the first, plus a VPK
+uv run tools/builder/make.py --vpk                                 # the same as the first, plus a VPK
 ```
 
 The editor-free build is for the PS Vita and Unity 2018.2.19f1. Other versions, and Windows players, are built with the editor.
@@ -17,8 +17,8 @@ The editor-free build is for the PS Vita and Unity 2018.2.19f1. Other versions, 
 There is also an editor-free Windows build, outside the pipeline, used for play-testing against the original game with the parity tools ([parity.md](parity.md)):
 
 ```powershell
-uv run tools/builder/build.py --platform windows   # the data, from the PC-variant project
-uv run tools/builder/windows.py --own-data         # a Windows player around it
+uv run python -m vitakit.builder.build --platform windows   # the data, from the PC-variant project
+uv run python -m vitakit.builder.windows --own-data         # a Windows player around it
 ```
 
 ## Status
@@ -90,16 +90,16 @@ How Unity's build arranges things, worked out by comparing against its output:
 Each check compares one part of the output with Unity's build:
 
 ```powershell
-uv run tools/builder/check_shaders.py          # every shader program and its bindings
-uv run tools/builder/check_shader_objects.py   # Shader objects
-uv run tools/builder/check_typehash.py         # type table hashes
-uv run tools/builder/check_levels.py           # level objects
-uv run tools/builder/check_layout.py           # which objects each file holds, in order
-uv run tools/builder/check_assets.py           # asset objects
-uv run tools/builder/check_animation.py        # clips and controllers
-uv run tools/builder/check_imported.py         # textures, fonts, text assets
-uv run tools/builder/check_audio.py            # audio clips and streams
-uv run tools/builder/check_managers.py         # globalgamemanagers, MonoScripts, PreloadData
-uv run tools/builder/build.py --compare        # the written files, byte for byte
-uv run tools/builder/il2cpp.py --compare       # the code module
+uv run python -m vitakit.builder.check_shaders                                            # every shader program and its bindings
+uv run python -m vitakit.builder.check_shader_objects                                     # Shader objects
+uv run python -m vitakit.builder.check_typehash                                           # type table hashes
+uv run python -m vitakit.builder.check_levels                                             # level objects
+uv run python -m vitakit.builder.check_layout                                             # which objects each file holds, in order
+uv run python -m vitakit.builder.check_assets                                             # asset objects
+uv run python -m vitakit.builder.check_animation                                          # clips and controllers
+uv run python -m vitakit.builder.check_imported                                           # textures, fonts, text assets
+uv run python -m vitakit.builder.check_audio                                              # audio clips and streams
+uv run python -m vitakit.builder.check_managers --editor-added DrifterCompat.CrtImageEffect  # globalgamemanagers, MonoScripts, PreloadData
+uv run python -m vitakit.builder.build --compare                                          # the written files, byte for byte
+uv run python -m vitakit.builder.il2cpp --compare                                         # the code module
 ```
