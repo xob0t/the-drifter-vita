@@ -30,6 +30,7 @@ uscsandbox_patches = ["swizzle"]
 [vita]
 title_id = "DRFT00001"
 data_folder = "drifter"
+saves_folder = "TheDrifter"
 
 [setup]
 # vita = "builder" (the default): the builder makes the PS Vita player
