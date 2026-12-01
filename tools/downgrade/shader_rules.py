@@ -28,6 +28,7 @@ from common import (
     github_source,
     log,
     meta_of,
+    powershell_env,
     run,
     stable_meta,
 )
@@ -96,7 +97,8 @@ def uscsandbox():
                 '-InstallDir',
                 dotnet.parent,
                 '-NoPath',
-            ]
+            ],
+            env=powershell_env(),  # without pwsh's PSModulePath: it uses Get-CimInstance and Invoke-WebRequest
         )
     github_source('nesrak1/USCSandbox', USCSANDBOX_COMMIT, USCSANDBOX_SHA256, repo)
     for patch in patches:

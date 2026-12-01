@@ -72,6 +72,16 @@ def setting(name):
     return env(name)[0] or ''
 
 
+def powershell_env(**extra):
+    """The environment for Windows PowerShell (powershell.exe), with no PSModulePath. Started from PowerShell 7
+    (pwsh), this process inherits pwsh's PSModulePath, which lists PowerShell 7's modules first; Windows
+    PowerShell then fails to load its own modules (Microsoft.PowerShell.Security, Management, Utility), so
+    their cmdlets are missing (huntdown-vita issue #14). Without the variable it builds its default module
+    path."""
+    environment = {key: value for key, value in os.environ.items() if key.upper() != 'PSMODULEPATH'}
+    return {**environment, **extra}
+
+
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / 'tools'
 EXTERNAL = TOOLS / 'external'
@@ -120,9 +130,9 @@ def log(message):
     progress.console.print(Text.assemble((time.strftime('[%H:%M:%S]'), 'dim'), ' ', str(message)))
 
 
-def run(command):
+def run(command, env=None):
     log(' '.join(str(c) for c in command))
-    subprocess.run([str(c) for c in command], check=True)
+    subprocess.run([str(c) for c in command], check=True, env=env)
 
 
 def unity_files(version):
