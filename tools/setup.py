@@ -3,4 +3,5 @@ vitakit.setup, with The Drifter's names from port.toml. `uv run tools/setup.py -
 
 from vitakit.setup import main
 
-main()
+if __name__ == '__main__':
+    main()

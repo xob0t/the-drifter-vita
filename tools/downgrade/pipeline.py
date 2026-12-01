@@ -749,8 +749,8 @@ def main():
             args.development,
             args.import_jobs,
         )
-    if args.stage in ('build', 'all') and args.platform == 'vita':
-        native_plugins(output)
+        if args.platform == 'vita':
+            native_plugins(output)
     if args.stage in ('package', 'deploy') or (args.stage == 'all' and args.platform == 'vita'):
         vpk = package_vita(build_dir(args.version, 'il2cpp', 'vita', args.diag, unity))
         if args.stage == 'deploy':
