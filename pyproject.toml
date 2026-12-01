@@ -19,7 +19,7 @@ dependencies = [
 package = false
 
 [tool.uv.sources]
-vitakit = { path = "C:/Users/admin/.t3/projects/vita-port-kit", editable = true }
+vitakit = { git = "https://github.com/xob0t/vita-port-kit", rev = "50dc0dca26a2559b47fbb786d4bf83ce2d143b30" }
 
 [dependency-groups]
 dev = [

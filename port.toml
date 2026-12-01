@@ -41,7 +41,6 @@ data_folder = "drifter"
 gog_id = "1629486561"
 first_build_gb = { windows = 10, il2cpp = 12, vita = 15 }
 rebuild_gb = { windows = 3, il2cpp = 4, vita = 5 }
-python_modules = { numpy = "numpy", PIL = "Pillow", UnityPy = "UnityPy", elftools = "pyelftools" }
 
 [doctor.game_code]
 "fc939732d5d9c86a187352a43f60cbc1fefe17bc79ea7d277c9de8e6c51ae334" = "Steam"

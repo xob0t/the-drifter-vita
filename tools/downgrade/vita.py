@@ -1,5 +1,5 @@
 """Drive the PS Vita build remotely (vitakit.downgrade.vita), plus The Drifter's probe screenshot
-and background keep-awake helper used by vita_run.py, vita_sweep.py, profile_room.py and keep_awake.py.
+command (diag builds).
 
     uv run tools/downgrade/vita.py --help
     uv run tools/downgrade/vita.py screenshot [out.png]   # probe framebuffer capture (diag builds)
@@ -10,35 +10,17 @@ import ftplib
 import io
 import struct
 import sys
-import threading
 import time
 from pathlib import Path
 
 from vitakit.downgrade import vita as _kit
 from vitakit.downgrade.vita import *  # noqa: F403
 
-KEEP_AWAKE_SECONDS = 10
 SCREENSHOT_SECONDS = 20  # how long the probe gets to write a requested screenshot
-_awake = None
 
 
 def __getattr__(name):
     return getattr(_kit, name)
-
-
-def keep_awake():
-    """Keeps the console from sleeping while a console test script runs."""
-    global _awake
-    if _awake:
-        return
-
-    def tick():
-        while True:
-            _kit.nudge()
-            time.sleep(KEEP_AWAKE_SECONDS)
-
-    _awake = threading.Thread(target=tick, daemon=True)
-    _awake.start()
 
 
 def screenshot(out: Path):

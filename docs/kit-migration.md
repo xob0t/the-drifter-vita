@@ -48,7 +48,6 @@ data_folder = "drifter"
 gog_id = "1629486561"
 first_build_gb = { windows = 10, il2cpp = 12, vita = 15 }
 rebuild_gb = { windows = 3, il2cpp = 4, vita = 5 }
-python_modules = { numpy = "numpy", PIL = "Pillow", UnityPy = "UnityPy", elftools = "pyelftools" }
 
 [doctor.game_code]
 "fc939732d5d9c86a187352a43f60cbc1fefe17bc79ea7d277c9de8e6c51ae334" = "Steam"
@@ -60,13 +59,13 @@ module = "livearea"
 
 ### pyproject.toml
 
-Depends on `vitakit` plus the packages the port's own tools import directly (`numpy`, `pillow`, `unitypy==1.25.3`); drops the packages `vitakit` brings (`dnfile`, `lz4`, `pycryptodome`, `pyelftools`, `pyyaml`, `quicktex`, `rich`, `soundfile`, `truststore`).
+Depends on `vitakit` pinned in `[tool.uv.sources]` to `https://github.com/xob0t/vita-port-kit` at commit `50dc0dca26a2559b47fbb786d4bf83ce2d143b30` (use `uv run --with-editable <kit checkout> ...` to test against a local kit checkout without changing the pin), plus the packages the port's own tools import directly (`numpy`, `pillow`, `unitypy==1.25.3`); drops the packages `vitakit` brings (`dnfile`, `lz4`, `pycryptodome`, `pyelftools`, `pyyaml`, `quicktex`, `rich`, `soundfile`, `truststore`).
 
 ### Shims and modules
 
 - Shims: `tools/setup.py`, `build.py`, `tools/downgrade/lock.py`, `tools/downgrade/common.py`, `tools/builder/make.py`; `tools/downgrade/doctor.py`, `tools/downgrade/progress.py`, `tools/downgrade/winapi.py` deleted.
 - `tools/downgrade/livearea.py` stays (`[livearea] module`): its `SOURCES`, k-means `indexed` and `compose` (Mick's face, the sunset, the logo gate and the full-colour splash), with `cover`, `logo_gate`, `fetch` and `generate` from `vitakit.downgrade.livearea`.
-- `tools/downgrade/vita.py` wraps `vitakit.downgrade.vita`, adding the parity probe's `screenshot` command and `keep_awake()` helper used by `vita_run.py`, `vita_sweep.py`, `profile_room.py` and `keep_awake.py`.
+- `tools/downgrade/vita.py` wraps `vitakit.downgrade.vita` (which provides `keep_awake()` and `KEEP_AWAKE_SECONDS`), adding only the parity probe's `screenshot` command.
 
 ### tools/downgrade: C#, C, patches and scripts
 
@@ -90,7 +89,7 @@ Counts: 2 deleted (a), 3 deleted with a define or opt-in (b), 44 kept (c), 1 spl
 
 ### Pipeline subclass
 
-Its pipeline is the oldest (no separate `code`, `link` and `quickcode` stages; the cache server; the probe injection), so `tools/downgrade/pipeline.py` stays for now, importing the kit's generic functions (`compile_csharp`, `reproducible_assembly`, `sync_tree`, `package_vita`, `vita_app_files`, `patcher_usse`, `source`) in place of its copies and exposing `PIPELINE = Drifter()`:
+Its pipeline is the oldest (no separate `code`, `link` and `quickcode` stages; the cache server; the probe injection), so `tools/downgrade/pipeline.py` stays for now, using `vitakit.downgrade.doctor.preflight` and importing the kit's generic functions (`compile_csharp`, `reproducible_assembly`, `sync_tree`, `package_vita`, `vita_app_files`, `patcher_usse`, `source`) in place of its copies and exposing `PIPELINE = Drifter()`:
 
 ```python
 from vitakit.downgrade.pipeline import Pipeline
@@ -113,10 +112,12 @@ PIPELINE = Drifter()
 ### What behaves differently
 
 - Shared tools live in `%LOCALAPPDATA%\vita-port-kit` (`VITA_PORT_KIT_HOME` overrides it), not `tools/external`; `pipeline.py clean` deletes only this port's work files and unpacked build.
+- The shared console device lock (`vita-device`) moved from `~/.t3/vita-device.lock` to `%LOCALAPPDATA%\vita-port-kit\vita-device.lock` (`VITA_DEVICE_LOCK` overrides it).
+- Console address resolution checks `DRIFTER_VITA_HOST` and then the shared `VITA_HOST` (extra per-port fallbacks can be listed in `[vita] host_fallbacks`, which this port does not need).
 - The folder-depth limit for PS Vita builds is 121 characters instead of 72 (Unity's files are in the shared home, not under the repository).
 - The PS Vita SDK defaults to `%LOCALAPPDATA%\vita-port-kit\psp2-sdk\sdk` (or `SCE_PSP2_SDK_DIR`, or an existing `C:\vitasdk`).
 - `rewritten_folder` without `-vita` (`assemblies_suffix = false`); a GOG fallback now in `default_game`.
-- The app version (`param.sfo` `APP_VER` / `PlayerSettings.PSVita.appVersion`) comes from the latest `vMAJOR.MINOR.PATCH` git tag (`vitakit.version`: e.g. `v1.4.4` -> `01.44`) instead of always `01.00`.
+- The app version (`param.sfo` `APP_VER` / `PlayerSettings.PSVita.appVersion`) comes from the latest `vMAJOR.MINOR.PATCH` git tag (`vitakit.version`: e.g. `v1.4.4` -> `01.44`) instead of always `01.00`. Release ZIPs built with `git archive` expand `VERSION` via `VERSION export-subst` in `.gitattributes`.
 - `package_vita` patches GXM's shader patcher USSE memory (`patcher_usse`: 512 KB -> 1 MB) in `eboot.bin`, writes reproducible VPK zip headers, and writes atomically via `.part`.
 - `DrifterCompat.dll`, `DowngradeAssemblies.exe` and `StubAssembly.exe` compile into `work/bin/` via `compile_csharp` (reproducible PE timestamp, MVID and `<PrivateImplementationDetails>` GUID).
 - The builder: everything Huntdown and the later ports changed (sprite sheets, cubemaps and AssetBundles, built-in material property sheets, connect managers, Resources container order, RuntimeInitializeOnLoad sorted by name, LZ4 r131 shader blobs when gcc is on PATH, PCM clips, IL2CPP path check before data, progress display).

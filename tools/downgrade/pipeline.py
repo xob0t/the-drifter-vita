@@ -25,7 +25,6 @@ common.py, as pipeline.<name>; the rules are imported from their own modules.
 
 import argparse
 import hashlib
-import os
 import re
 import shutil
 import socket
@@ -70,7 +69,6 @@ from common import (
     YAML_FILES,
     delete,
     editor_data,
-    env,
     finish_deleting,
     game_data,  # noqa: F401
     log,
@@ -81,7 +79,6 @@ from common import (
     stable_meta,
     vita_host,
 )
-from rich.text import Text
 from shader_rules import shader_overlay
 from vitakit.downgrade import doctor, progress
 from vitakit.downgrade.pipeline import (
@@ -638,87 +635,6 @@ def clean(version):
         )
 
 
-# ---------------------------------------------------------------- preflight checks
-
-
-def preflight(stage, platform, backend, game: Path, version=TARGET, unity=False):
-    """Stop before a stage whose requirements are missing, using vitakit.downgrade.doctor's checks."""
-    for name in ('SCE_PSP2_SDK_DIR', 'SCE_ROOT_DIR'):
-        value, stale = env(name)
-        if value and stale:
-            os.environ[name] = value
-    target = 'vita' if platform == 'vita' else ('il2cpp' if backend == 'il2cpp' else 'windows')
-    project = WORK / (f'drifter-{version}' + ('-vita' if platform == 'vita' else ''))
-    stages = {'all': ('rip', 'project', 'build')}.get(stage, (stage,))
-    editor_free = platform == 'vita' and version == TARGET and not unity
-    checks = []
-    if 'rip' in stages:
-        checks += [doctor.check_game(game), doctor.check_assetripper()]
-    if 'project' in stages:
-        if 'rip' not in stages:
-            checks.append(doctor.check_game(game))
-            exported = WORK / f'rip-{version}' / 'ExportedProject' / 'ProjectSettings' / 'ProjectVersion.txt'
-            checks.append(
-                doctor.Check(
-                    'AssetRipper export',
-                    exported.exists(),
-                    str(exported.parents[1]),
-                    'uv run tools/downgrade/pipeline.py rip',
-                )
-            )
-        checks += [doctor.check_csc(), doctor.check_dotnet()]
-        checks.append(
-            doctor.check_editor_data(version, vita=platform == 'vita')
-            if editor_free
-            else doctor.check_editor('editor', version)
-        )
-    if 'build' in stages:
-        if 'project' not in stages:
-            checks.append(
-                doctor.Check(
-                    'Assembled project',
-                    project.exists(),
-                    str(project),
-                    'uv run tools/downgrade/pipeline.py project' + (' --platform vita' if platform == 'vita' else ''),
-                )
-            )
-        if editor_free:
-            checks += [
-                doctor.check_editor_data(version, vita=True),
-                doctor.check_vc_runtime(),
-                *doctor.check_vita_sdk(unity=False),
-            ]
-        else:
-            checks.append(doctor.check_editor('editor', version))
-            if target == 'il2cpp':
-                checks += [doctor.check_editor('il2cpp', version), doctor.check_visual_cpp()]
-            elif target == 'vita':
-                checks += [doctor.check_editor('vita', version), *doctor.check_vita_sdk(unity=True)]
-    if stage in ('rip', 'project', 'build', 'all'):
-        if platform == 'vita' or target == 'il2cpp':
-            checks += [doctor.check_folder([target]), doctor.check_il2cpp_paths(version, vita=platform == 'vita')]
-        checks.append(doctor.check_space((target,)))
-    if stage == 'deploy':
-        host = doctor.check_vita_host()
-        host.required = True
-        checks.append(host)
-    unique = {}
-    for check in checks:
-        unique.setdefault(check.name, check)
-    lines, failed = doctor.summarize(list(unique.values()))
-    if failed:
-        progress.errors.print(f'pipeline.py {stage}: {failed} requirement(s) missing:')
-        for line in lines:
-            progress.errors.print(line)
-        progress.errors.print(
-            Text(
-                f'Full checklist: {doctor.setup_command()} doctor --target {target}. '
-                'Skip these checks with --skip-checks.'
-            )
-        )
-        sys.exit(1)
-
-
 # ---------------------------------------------------------------- main
 
 
@@ -795,7 +711,7 @@ def main():
     if not unity and (args.development or args.import_jobs):
         parser.error('--development and --import-jobs are for the editor build: add --unity')
     if not args.skip_checks:
-        preflight(args.stage, args.platform, args.backend, args.game, args.version, unity)
+        doctor.preflight(args.stage, args.platform, args.backend, args.game, args.version, unity)
     project = WORK / (f'drifter-{args.version}' + ('-vita' if args.platform == 'vita' else ''))
     output = build_dir(args.version, args.backend, args.platform, args.diag, unity)
     if args.platform == 'windows':

@@ -149,21 +149,19 @@ class VitaSdk(unittest.TestCase):
 
 
 class Signatures(unittest.TestCase):
-    SUBJECT = 'CN=Unity Technologies Aps, OU=Core Developer Services, O=Unity Technologies Aps, L=Kobenhavn K, C=DK'
-
     def test_unity_signer(self):
-        self.assertTrue(doctor.signer_is_unity('Valid', self.SUBJECT))
-        self.assertTrue(doctor.signer_is_unity('Valid', 'CN=Unity Technologies SF, O=Unity Technologies SF, C=US'))
-        self.assertFalse(doctor.signer_is_unity('HashMismatch', self.SUBJECT))
+        self.assertTrue(doctor.signer_is_unity('Valid', 'Unity Technologies ApS'))
+        self.assertTrue(doctor.signer_is_unity('Valid', 'Unity Technologies SF'))
+        self.assertTrue(doctor.signer_is_unity('Valid', 'Unity Technologies'))
+        self.assertFalse(doctor.signer_is_unity('HashMismatch', 'Unity Technologies ApS'))
         self.assertFalse(doctor.signer_is_unity('NotSigned', ''))
-        self.assertFalse(doctor.signer_is_unity('Valid', 'CN=Unity Technologies, O=Someone Else'))
-        self.assertFalse(doctor.signer_is_unity('Valid', 'CN=x, O=Unity Technologies Fan Club'))
+        self.assertFalse(doctor.signer_is_unity('Valid', 'Someone Else'))
+        self.assertFalse(doctor.signer_is_unity('Valid', 'Unity Technologies Fan Club'))
 
     def test_microsoft_signature(self):
-        microsoft = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
-        self.assertTrue(doctor.signer_is_microsoft('Valid', microsoft))
-        self.assertFalse(doctor.signer_is_microsoft('HashMismatch', microsoft))
-        self.assertFalse(doctor.signer_is_microsoft('Valid', 'CN=x, O=Microsoft Corporation Fans'))
+        self.assertTrue(doctor.signer_is_microsoft('Valid', 'Microsoft Corporation'))
+        self.assertFalse(doctor.signer_is_microsoft('HashMismatch', 'Microsoft Corporation'))
+        self.assertFalse(doctor.signer_is_microsoft('Valid', 'Microsoft Corporation Fans'))
 
     def test_vc_runtime(self):
         found = doctor.vc_runtime()  # None on a Windows without the runtime
