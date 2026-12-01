@@ -196,18 +196,10 @@ name = "drifter-vita"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "dnfile" },
-    { name = "lz4" },
     { name = "numpy" },
     { name = "pillow" },
-    { name = "pycryptodome" },
-    { name = "pyelftools" },
-    { name = "pyyaml" },
-    { name = "quicktex" },
-    { name = "rich" },
-    { name = "soundfile" },
-    { name = "truststore" },
     { name = "unitypy" },
+    { name = "vitakit" },
 ]
 
 [package.dev-dependencies]
@@ -217,18 +209,10 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dnfile", specifier = ">=0.18.0" },
-    { name = "lz4", specifier = ">=4.4.5" },
     { name = "numpy", specifier = ">=2.5.3" },
     { name = "pillow", specifier = ">=12.3.0" },
-    { name = "pycryptodome", specifier = ">=3.24.0" },
-    { name = "pyelftools", specifier = "==0.29" },
-    { name = "pyyaml", specifier = ">=6.0.3" },
-    { name = "quicktex", specifier = ">=0.3.1" },
-    { name = "rich", specifier = ">=15.0.0" },
-    { name = "soundfile", specifier = ">=0.14.0" },
-    { name = "truststore", specifier = ">=0.10" },
     { name = "unitypy", specifier = "==1.25.3" },
+    { name = "vitakit", editable = "C:/Users/admin/.t3/projects/vita-port-kit" },
 ]
 
 [package.metadata.requires-dev]
@@ -821,4 +805,45 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/6d/e3/c1cbb4bf627095892c327b33c4e7637e7bd98fe46f8eb466e6189283d27f/unitypy-1.25.3-cp314-cp314t-win32.whl", hash = "sha256:e7c532b65dedf48bf0a8bee8d78f68c5fa5d6654bdcc2e108eb210ffb2b5088d", size = 435781, upload-time = "2026-08-01T19:15:06.973Z" },
     { url = "https://files.pythonhosted.org/packages/d8/2f/a97f7e00263fb1196a0de7cb7d904b22601fcb88800379d5a967c153d349/unitypy-1.25.3-cp314-cp314t-win_amd64.whl", hash = "sha256:69ff672342be89a1fc090eed1ab98a80bc590e18c328d8be654501f76fcf66d1", size = 439651, upload-time = "2026-08-01T19:15:08.321Z" },
     { url = "https://files.pythonhosted.org/packages/2a/65/2fdb9cb8226680f49c13ac900bb52aa8447c48d48bf769c220de7e40c221/unitypy-1.25.3-cp314-cp314t-win_arm64.whl", hash = "sha256:c418fa9c947b041deea44cddb1aac5f91722dbeab46462fb8d762a18ddb35678", size = 441829, upload-time = "2026-08-01T19:15:09.798Z" },
+]
+
+[[package]]
+name = "vitakit"
+version = "0.1.0"
+source = { editable = "C:/Users/admin/.t3/projects/vita-port-kit" }
+dependencies = [
+    { name = "dnfile" },
+    { name = "lz4" },
+    { name = "numpy" },
+    { name = "pillow" },
+    { name = "pycryptodome" },
+    { name = "pyelftools" },
+    { name = "pyyaml" },
+    { name = "quicktex" },
+    { name = "rich" },
+    { name = "soundfile" },
+    { name = "truststore" },
+    { name = "unitypy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dnfile", specifier = ">=0.18.0" },
+    { name = "lz4", specifier = ">=4.4.5" },
+    { name = "numpy", specifier = ">=2.5.3" },
+    { name = "pillow", specifier = ">=12.3.0" },
+    { name = "pycryptodome", specifier = ">=3.24.0" },
+    { name = "pyelftools", specifier = "==0.29" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "quicktex", specifier = ">=0.3.1" },
+    { name = "rich", specifier = ">=15.0.0" },
+    { name = "soundfile", specifier = ">=0.14.0" },
+    { name = "truststore", specifier = ">=0.10" },
+    { name = "unitypy", specifier = "==1.25.3" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=8" },
+    { name = "ruff", specifier = ">=0.16.10" },
 ]

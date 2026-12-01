@@ -1,0 +1,51 @@
+# The Drifter's identity and options for vita-port-kit (vitakit.port); docs/kit-migration.md has what moved.
+
+[game]
+name = "The Drifter"
+slug = "drifter"
+exe = "TheDrifter.exe"
+steam_folder = "The Drifter"
+steam_app_id = "1170570"
+gog_folder = "The Drifter"
+env_prefix = "DRIFTER"
+source_unity = "2020.3.49f1"
+
+[target]
+unity = "2018.2.19f1"
+
+[assets]
+prefix = "Drifter"
+game_assembly = "Recovered.Drifter"
+
+[builder]
+content_id = "IV0000-DRFT00001_00-THEDRIFTERVITA00"
+imported_order = "guid"
+hooks = "tools/builder/port_hooks.py"
+# short_title defaults to [game] name, "The Drifter"
+
+[downgrade]
+assemblies_suffix = false
+uscsandbox_patches = ["swizzle"]
+
+[vita]
+title_id = "DRFT00001"
+data_folder = "drifter"
+
+[setup]
+# vita = "builder" (the default): the builder makes the PS Vita player
+
+[paths]
+# the defaults: the PS Vita build's deepest file is 137 characters below the repository
+
+[doctor]
+gog_id = "1629486561"
+first_build_gb = { windows = 10, il2cpp = 12, vita = 15 }
+rebuild_gb = { windows = 3, il2cpp = 4, vita = 5 }
+python_modules = { numpy = "numpy", PIL = "Pillow", UnityPy = "UnityPy", elftools = "pyelftools" }
+
+[doctor.game_code]
+"fc939732d5d9c86a187352a43f60cbc1fefe17bc79ea7d277c9de8e6c51ae334" = "Steam"
+"87860bbb5b316d6ee67a5106baa12f3536002e4ef56d7e1e24926bb589407d91" = "GOG 1.1.5"
+
+[livearea]
+module = "livearea"
