@@ -11,18 +11,23 @@ import contextlib
 import sys
 import time
 
-import lock
 import pipeline
 import vita
+from vitakit.downgrade import lock
 
 WORK = pipeline.WORK
 DEFAULT_SECONDS = 7000
 
 
+def is_person(text):
+    """Whether a lock holder is a person at the console ("user: <purpose>", any case)."""
+    return lock.owner(text).lower() == 'user'
+
+
 def wanted():
     holder = lock.holder_of('vita-device')
     if holder is not None:
-        return not lock.is_person(holder)
+        return not is_person(holder)
     steps = WORK / 'vita_steps.txt'
     done = WORK / 'vita_steps.done'
     names = (

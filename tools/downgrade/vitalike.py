@@ -57,9 +57,9 @@ from pathlib import Path
 
 import capture
 import heartbeats
-import lock
 import pipeline
 from heartbeats import parse_window, summary
+from vitakit.downgrade import lock
 
 BUILD = pipeline.ROOT / 'builds' / f'drifter-{pipeline.TARGET}-il2cpp-diag'
 COPY = pipeline.WORK / 'diag' / 'vitalike' / 'player'

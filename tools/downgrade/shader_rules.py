@@ -1,36 +1,21 @@
-"""Shaders: AssetRipper exports placeholders; the game's shaders are decompiled (USCSandbox) and
-rewritten by the rules here (noise split and fast noise, the PS Vita's frame-colour and alpha
-discard SubShaders). pipeline.asset_overlay takes shader_overlay's result."""
+"""Shaders: AssetRipper exports placeholders; the game's shaders are decompiled (USCSandbox, via
+vitakit.downgrade.rules.shaders) and rewritten by the game's rules here (noise split and fast noise,
+the PS Vita's frame-colour and alpha discard SubShaders). pipeline.asset_overlay takes shader_overlay's
+result."""
 
-import hashlib
-import os
 import re
-import shutil
-import subprocess
 import sys
-import urllib.request
 from pathlib import Path
 from typing import NamedTuple
 
 import fastnoise
-import progress
-from common import (
-    EXTERNAL,
-    HERE,
-    SHADER_NAME,
-    SOURCE_VERSION,
-    USCSANDBOX_COMMIT,
-    USCSANDBOX_SHA256,
-    WORK,
-    apply_patch,
-    editor_data,
-    game_data,
-    github_source,
-    log,
-    meta_of,
-    powershell_env,
-    run,
-    stable_meta,
+from common import SHADER_NAME, log, meta_of, stable_meta
+from vitakit.downgrade.rules.shaders import (
+    builtin_uniforms,
+    decompile_shaders,
+    mask_logic,
+    strip_builtin_declarations,
+    uscsandbox,  # noqa: F401
 )
 
 # Lines of the decompiled programs the rules look for.
@@ -69,109 +54,6 @@ def psp2_subshader_first(lines, sub, own, lod_indent, body):
     with maximumLOD)."""
     psp2 = [*lines[sub:own], lod_indent + 'LOD 200', *body.split('\n'), indent(lines[sub]) + '}']
     return '\n'.join(lines[:sub] + psp2 + lines[sub:])
-
-
-def uscsandbox():
-    """Build the pinned USCSandbox DX11 shader decompiler, with our patches, using a local .NET 8 SDK."""
-    repo = EXTERNAL / 'USCSandbox'
-    exe = repo / 'USCSandbox' / 'bin' / 'Release' / 'net8.0' / 'USCSandbox.exe'
-    patches = sorted((HERE / 'patches').glob('uscsandbox-*.patch'))
-    stamp = repo / '.drifter-patches'
-    digest = hashlib.sha256(USCSANDBOX_COMMIT.encode() + b''.join(p.read_bytes() for p in patches)).hexdigest()
-    if exe.exists() and stamp.exists() and stamp.read_text() == digest:
-        return exe
-    dotnet = EXTERNAL / 'dotnet' / 'dotnet.exe'
-    if not dotnet.exists() or not (dotnet.parent / 'sdk').exists():
-        installer = EXTERNAL / 'dotnet-install.ps1'
-        urllib.request.urlretrieve('https://dot.net/v1/dotnet-install.ps1', installer)
-        run(
-            [
-                'powershell',
-                '-NoProfile',
-                '-ExecutionPolicy',
-                'Bypass',
-                '-File',
-                installer,
-                '-Channel',
-                '8.0',
-                '-InstallDir',
-                dotnet.parent,
-                '-NoPath',
-            ],
-            env=powershell_env(),  # without pwsh's PSModulePath: it uses Get-CimInstance and Invoke-WebRequest
-        )
-    github_source('nesrak1/USCSandbox', USCSANDBOX_COMMIT, USCSANDBOX_SHA256, repo)
-    for patch in patches:
-        apply_patch(patch, repo)
-    # No build servers left running: they would hold the SDK's files, which pipeline.py clean deletes.
-    run([dotnet, 'build', '-c', 'Release', '--disable-build-servers', repo / 'USCSandbox' / 'USCSandbox.csproj'])
-    stamp.write_text(digest)
-    return exe
-
-
-def decompile_shaders(game: Path):
-    """Decompile every DX11 shader in the game. Returns {shader name: ShaderLab source}."""
-    exe = uscsandbox()
-    work = WORK / 'shaders'
-    if work.exists():
-        shutil.rmtree(work)
-    work.mkdir(parents=True)
-    shutil.copy2(EXTERNAL / 'USCSandbox' / 'Files' / 'classdata.tpk', work)
-    failures = []
-    data = game_data(game)
-    # USCSandbox.exe runs on the .NET 8 runtime of the local SDK, which is not on PATH.
-    dotnet_env = {**os.environ, 'DOTNET_ROOT': str(EXTERNAL / 'dotnet')}
-    for assets in progress.track(sorted(data.glob('*.assets')), 'Decompiling shaders'):
-        result = subprocess.run(
-            [str(exe), 'null', str(assets), '--all', '--version', SOURCE_VERSION],
-            cwd=work,
-            capture_output=True,
-            text=True,
-            env=dotnet_env,
-        )
-        if result.returncode != 0:
-            message = result.stderr.strip().splitlines()
-            failures.append(f'{assets.name}: {message[0] if message else f"exit {result.returncode}"}')
-    shaders = {}
-    for path in (work / 'out').rglob('*.shader'):
-        text = path.read_text(encoding='utf-8')
-        match = SHADER_NAME.match(text)
-        if match:
-            shaders[match.group(1)] = text
-    if failures:
-        sys.exit(f'USCSandbox failed on: {failures}')
-    log(f'Decompiled {len(shaders)} shaders')
-    return shaders
-
-
-def builtin_uniforms(version):
-    """Uniforms that the target editor declares in includes every CGPROGRAM gets."""
-    includes = editor_data(version) / 'CGIncludes'
-    declaration = re.compile(
-        r'^\s*(?:uniform\s+)?(?:float|half|fixed|int|uint|bool)\w*\s+(\w+)\s*(?:\[[^\]]*\])?\s*;', re.M
-    )
-    names = set()
-    for name in ('HLSLSupport.cginc', 'UnityShaderVariables.cginc'):
-        names.update(declaration.findall((includes / name).read_text(encoding='utf-8')))
-    return names
-
-
-# DX11 bytecode combines comparison masks (all bits set or clear) with bitwise
-# and/or; the decompiler writes them as uint casts of the 0/1 floats it uses for
-# masks. That truncates a value and-ed with a mask (an alpha becomes 0). The rule
-# writes them as float arithmetic, with no integer casts or bitwise operations: and
-# is a product (one operand is always a mask), or of two masks a maximum.
-MASK_LOGIC = re.compile(r'uint([1-4])\(([^()]+)\) ([&|]) uint\1\(([^()]+)\)')
-
-
-def mask_logic(text):
-    return MASK_LOGIC.sub(lambda m: f'({m[2]}) * ({m[4]})' if m[3] == '&' else f'max({m[2]}, {m[4]})', text)
-
-
-def strip_builtin_declarations(text, builtins):
-    """The decompiler declares every uniform a program reads; drop those Unity already declares."""
-    pattern = re.compile(r'^[ \t]*(?:float|half|fixed|int|uint|bool)\w*\s+(\w+)\s*(?:\[[^\]]*\])?\s*;[^\n]*\n', re.M)
-    return pattern.sub(lambda m: '' if m.group(1) in builtins else m.group(0), text)
 
 
 class NoiseSplit(NamedTuple):
